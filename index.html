@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figentra — Official Hub</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --card: #111114;
+      --card-hover: #1a1a20;
+      --border: #24242b;
+      --text: #ffffff;
+      --muted: #9ca3af;
+      --accent: #ffffff;
+      --accent-text: #000000;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 14px 48px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .logo-wrap {
+      width: 88px;
+      height: 88px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: #000000;
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 30%, transparent);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .logo-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .logo-fallback {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--accent);
+      letter-spacing: -1px;
+    }
+
+    .brand-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-handle {
+      font-size: 13px;
+      color: var(--accent);
+      margin-top: 3px;
+      font-weight: 600;
+    }
+
+    .brand-bio {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.45;
+      padding: 0 12px;
+    }
+
+    /* Topic Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 2px 14px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      flex: 0 0 auto;
+      padding: 9px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #d1d5db;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .tab-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .tab-btn.active .tab-dot {
+      background: var(--accent-text) !important;
+    }
+
+    /* Gold shimmer for Store tab when active */
+    body.gold-mode .tab-btn.active,
+    body.gold-mode .buy-btn {
+      background: linear-gradient(135deg, #ffe58f 0%, #e5b32a 48%, #b8860b 100%);
+      color: #000000;
+      border-color: #f5c542;
+    }
+
+    /* Section Title */
+    .section-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin: 14px 0 10px 4px;
+      font-weight: 700;
+    }
+
+    /* Links Grid */
+    .links-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .link-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 12px;
+      text-decoration: none;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .link-card:hover, .link-card:active {
+      background: var(--card-hover);
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .link-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+
+    .link-info {
+      min-width: 0;
+    }
+
+    .link-name {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .link-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    /* Featured / Earning Banner */
+    .feature-card {
+      margin-top: 12px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, #24242b);
+      border-radius: 14px;
+      padding: 14px 16px;
+      text-decoration: none;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .feature-badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--accent);
+      letter-spacing: 0.8px;
+    }
+
+    .feature-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    .feature-arrow {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    /* Store Section */
+    .store-filters {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .filter-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #d1d5db;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      border-color: #f5c542;
+      color: #ffe58f;
+      background: rgba(245, 197, 66, 0.12);
+    }
+
+    .products-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .product-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .product-img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #18181d;
+      object-fit: cover;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b7280;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .product-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .product-tag {
+      font-size: 10px;
+      font-weight: 800;
+      color: #f5c542;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .product-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 3px;
+      line-height: 1.3;
+      color: #ffffff;
+    }
+
+    .product-price {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 6px 0 10px;
+      font-weight: 600;
+    }
+
+    .buy-btn {
+      margin-top: auto;
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: var(--accent);
+      color: #000000;
+    }
+
+    /* Footer */
+    .footer {
+      margin-top: 26px;
+      padding-top: 18px;
+      border-top: 1px solid #1c1c22;
+      text-align: center;
+    }
+
+    .collab-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .collab-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .copyright {
+      margin-top: 14px;
+      font-size: 11.5px;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="logo-wrap" id="logoWrap"></div>
+      <h1 class="brand-title" id="brandTitle">Figentra</h1>
+      <div class="brand-handle" id="brandHandle">@figentra</div>
+      <p class="brand-bio" id="brandBio"></p>
+    </div>
+
+    <!-- Topic Tabs -->
+    <div class="tabs" id="tabsBar"></div>
+
+    <!-- Dynamic Content Area -->
+    <div id="contentArea"></div>
+
+    <!-- Footer / Sponsorships -->
+    <div class="footer">
+      <a class="collab-btn" id="collabBtn" href="mailto:contact@figentra.com">
+        Business & Sponsorships
+      </a>
+      <div class="copyright">© 2026 FIGENTRA Network. All rights reserved.</div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // YAHAN SE APNE SAARE LINKS, LOGOS AUR PRODUCTS EASILY CHANGE KARO
+    // Tip: "#" ki jagah apna asli link daal dena (jaise "https://youtube.com/@figentra")
+    // =========================================================================
+
+    const BUSINESS_EMAIL = "mailto:yourbusiness@gmail.com"; // Yahan apna business email daalo
+
+    const CHANNELS = {
+      main: {
+        tabName: "Main",
+        title: "Figentra",
+        handle: "@figentra",
+        bio: "Official Digital Media & Tech Network. Select a topic tab below.",
+        color: "#FFFFFF",
+        textColor: "#000000",
+        logo: "main.png", // GitHub par white icon ko main.png naam se upload karna
+        featured: {
+          badge: "Digital Products",
+          title: "Figentra Gumroad Store (AI Packs & Guides)",
+          url: "https://gumroad.com"
+        },
+        links: [
+          { platform: "youtube", name: "YouTube", sub: "@figentra", url: "#" },
+          { platform: "instagram", name: "Instagram", sub: "@figentra", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra", url: "#" },
+          { platform: "telegram", name: "Telegram", sub: "@figentra", url: "#" },
+          { platform: "whatsapp", name: "WhatsApp", sub: "Official Channel", url: "#" },
+          { platform: "pinterest", name: "Pinterest", sub: "@figentra", url: "#" }
+        ]
+      },
+
+      facts: {
+        tabName: "Facts",
+        title: "Figentra Facts",
+        handle: "@figentrafacts",
+        bio: "Mind-blowing daily facts, science & hidden stories.",
+        color: "#2979FF",
+        textColor: "#FFFFFF",
+        logo: "facts.png", // Blue icon ko facts.png naam se upload karna
+        links: [
+          { platform: "youtube", name: "YouTube", sub: "Figentra Facts", url: "#" },
+          { platform: "instagram", name: "Instagram", sub: "@figentrafacts", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra Facts", url: "#" },
+          { platform: "telegram", name: "Telegram", sub: "@figentrafacts", url: "#" },
+          { platform: "snapchat", name: "Snapchat", sub: "@figentrafacts", url: "#" },
+          { platform: "pinterest", name: "Pinterest", sub: "@figentrafacts", url: "#" }
+        ]
+      },
+
+      updates: {
+        tabName: "Updates",
+        title: "Figentra Updates",
+        handle: "@figentraupdates",
+        bio: "Fast trending updates, breaking news & viral stories.",
+        color: "#FFE600",
+        textColor: "#000000",
+        logo: "updates.png", // Yellow icon ko updates.png naam se upload karna
+        links: [
+          { platform: "youtube", name: "YouTube", sub: "Figentra Updates", url: "#" },
+          { platform: "instagram", name: "Instagram", sub: "@figentraupdates", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra Updates", url: "#" },
+          { platform: "telegram", name: "Telegram", sub: "@figentraupdates", url: "#" }
+        ]
+      },
+
+      ai: {
+        tabName: "AI",
+        title: "Figentra AI",
+        handle: "@figentraai",
+        bio: "Latest AI tools, prompts, workflows & automation hacks.",
+        color: "#B565FF",
+        textColor: "#000000",
+        logo: "ai.png", // Purple icon ko ai.png naam se upload karna
+        featured: {
+          badge: "Free & Pro Prompts",
+          title: "Download AI Video Master Prompts",
+          url: "https://gumroad.com"
+        },
+        links: [
+          { platform: "youtube", name: "YouTube", sub: "Figentra AI", url: "#" },
+          { platform: "instagram", name: "Instagram", sub: "@figentraai", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra AI", url: "#" },
+          { platform: "telegram", name: "Telegram", sub: "@figentraai", url: "#" }
+        ]
+      },
+
+      digital: {
+        tabName: "Digital",
+        title: "Figentra Digital",
+        handle: "@figentradigital",
+        bio: "Social media growth, FB/IG updates, editing & online earning.",
+        color: "#00E5C3",
+        textColor: "#000000",
+        logo: "digital.png", // Teal icon ko digital.png naam se upload karna
+        featured: {
+          badge: "Editing Sub-Brand",
+          title: "Intra Edit — Mobile & AI Editing",
+          url: "https://instagram.com/intraedit"
+        },
+        links: [
+          { platform: "youtube", name: "YouTube", sub: "Figentra Digital", url: "#" },
+          { platform: "instagram", name: "Instagram", sub: "@figentradigital", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra Digital", url: "#" },
+          { platform: "telegram", name: "Telegram", sub: "@figentradigital", url: "#" }
+        ]
+      },
+
+      store: {
+        tabName: "Store",
+        title: "Figentra Store",
+        handle: "@figentrastore",
+        bio: "Curated Men & Women Fashion, Watches, Sneakers & Budget Luxury Finds.",
+        color: "#F5C542",
+        textColor: "#000000",
+        goldMode: true,
+        logo: "store.png", // Shiny Gold icon ko store.png naam se upload karna
+        isStore: true,
+        // YAHAN APNE AFFILIATE PRODUCTS ADD KARO (Amazon / Flipkart / Myntra / Wishlink)
+        products: [
+          {
+            category: "men",
+            tag: "Men • Watch",
+            title: "Classic Black Analog Watch",
+            price: "Under ₹1,499",
+            image: "", // Product photo upload karke naam likho (e.g. "p1.jpg")
+            url: "#"   // Apna Amazon / EarnKaro affiliate link
+          },
+          {
+            category: "women",
+            tag: "Women • Dress",
+            title: "Festive Printed Kurti Set",
+            price: "Under ₹999",
+            image: "",
+            url: "#"
+          },
+          {
+            category: "men",
+            tag: "Men • Shoes",
+            title: "Minimal White Sneakers",
+            price: "Under ₹1,199",
+            image: "",
+            url: "#"
+          },
+          {
+            category: "women",
+            tag: "Women • Watch",
+            title: "Rose Gold Mesh Strap Watch",
+            price: "Under ₹1,299",
+            image: "",
+            url: "#"
+          }
+        ],
+        links: [
+          { platform: "instagram", name: "Instagram", sub: "@figentrastore", url: "#" },
+          { platform: "youtube", name: "YouTube", sub: "Figentra Store", url: "#" },
+          { platform: "facebook", name: "Facebook", sub: "Figentra Store", url: "#" },
+          { platform: "pinterest", name: "Pinterest", sub: "Style Boards", url: "#" }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // NEECHE DESIGN ENGINE HAI — ISE CHANGE KARNE KI ZAROORAT NAHI HAI
+    // =========================================================================
+
+    const ICONS = {
+      youtube: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+      instagram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
+      facebook: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>',
+      telegram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M22 2L2 10.5l5.5 2L19 5.5l-8.5 8.5v5.5l3.2-3.2 4.8 3.2L22 2z"/></svg>',
+      whatsapp: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.01c-.24.68-1.41 1.3-1.95 1.38-.51.08-1.15.11-1.86-.12-.43-.14-.99-.32-1.7-.63-2.99-1.29-4.94-4.3-5.09-4.5-.15-.2-1.21-1.61-1.21-3.07s.76-2.18 1.03-2.48c.27-.3.59-.37.79-.37h.57c.18 0 .43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.3.76 1.26 1.64 2.04 1.13 1 2.08 1.31 2.38 1.46.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.35.08.13.08.73-.16 1.41z"/></svg>',
+      pinterest: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.64 19.31c-.05-.8-.09-2.03.02-2.9.1-.79.66-5.04.66-5.04s-.17-.34-.17-.84c0-.79.46-1.38 1.03-1.38.49 0 .72.37.72.81 0 .49-.31 1.23-.48 1.91-.14.57.29 1.04.85 1.04 1.02 0 1.81-1.08 1.81-2.64 0-1.38-.99-2.34-2.41-2.34-1.64 0-2.6 1.23-2.6 2.5 0 .49.19 1.02.43 1.31.05.06.05.11.04.17l-.16.65c-.03.1-.09.13-.2.08-.73-.34-1.19-1.41-1.19-2.27 0-1.85 1.34-3.55 3.88-3.55 2.03 0 3.62 1.45 3.62 3.39 0 2.02-1.27 3.65-3.04 3.65-.59 0-1.15-.31-1.34-.67l-.37 1.4c-.13.51-.49 1.15-.73 1.54A10 10 0 1 0 12 2z"/></svg>',
+      snapchat: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-3.3 0-5.8 2.4-5.8 6 0 .8.1 1.6.2 2.2-.3.1-.7 0-1.1-.1-.3-.1-.6.1-.7.4-.1.4.2.9.9 1.1.7.2.9.5.8.9-.3.9-1.6 2.5-3.3 2.9-.3.1-.5.3-.5.6 0 .4.5.8 1.5 1 .4.1.6.3.7.7.1.4.3.6.7.6.5 0 1.1-.1 1.8-.1 1.1 0 1.9.7 2.8 1.2.6.4 1.2.6 2 .6s1.4-.2 2-.6c.9-.5 1.7-1.2 2.8-1.2.7 0 1.3.1 1.8.1.4 0 .6-.2.7-.6.1-.4.3-.6.7-.7 1-.2 1.5-.6 1.5-1 0-.3-.2-.5-.5-.6-1.7-.4-3-2-3.3-2.9-.1-.4.1-.7.8-.9.7-.2 1-.7.9-1.1-.1-.3-.4-.5-.7-.4-.4.1-.8.2-1.1.1.1-.6.2-1.4.2-2.2C17.8 4.4 15.3 2 12 2z"/></svg>',
+      link: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+    };
+
+    let currentTab = "main";
+    let storeFilter = "all";
+
+    document.getElementById("collabBtn").href = BUSINESS_EMAIL;
+
+    function renderTabs() {
+      const bar = document.getElementById("tabsBar");
+      bar.innerHTML = Object.keys(CHANNELS).map(key => {
+        const ch = CHANNELS[key];
+        const active = key === currentTab ? "active" : "";
+        return `
+          <button class="tab-btn ${active}" onclick="selectTab('${key}')">
+            <span class="tab-dot" style="background:${ch.color}"></span>
+            ${ch.tabName}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderHeader(ch) {
+      document.documentElement.style.setProperty("--accent", ch.color);
+      document.documentElement.style.setProperty("--accent-text", ch.textColor);
+      document.body.classList.toggle("gold-mode", !!ch.goldMode);
+
+      const logoWrap = document.getElementById("logoWrap");
+      logoWrap.innerHTML = `<img src="${ch.logo}" alt="${ch.title}" onerror="this.remove(); document.getElementById('logoWrap').innerHTML='<span class=logo-fallback>F</span>';">`;
+
+      document.getElementById("brandTitle").textContent = ch.title;
+      document.getElementById("brandHandle").textContent = ch.handle;
+      document.getElementById("brandBio").textContent = ch.bio;
+    }
+
+    function renderContent(ch) {
+      const area = document.getElementById("contentArea");
+      let html = "";
+
+      if (ch.isStore) {
+        const filtered = ch.products.filter(p => storeFilter === "all" || p.category === storeFilter);
+        html += `
+          <div class="section-label">Curated Finds</div>
+          <div class="store-filters">
+            <button class="filter-btn ${storeFilter === 'all' ? 'active' : ''}" onclick="setStoreFilter('all')">All</button>
+            <button class="filter-btn ${storeFilter === 'men' ? 'active' : ''}" onclick="setStoreFilter('men')">Men</button>
+            <button class="filter-btn ${storeFilter === 'women' ? 'active' : ''}" onclick="setStoreFilter('women')">Women</button>
+          </div>
+          <div class="products-grid">
+            ${filtered.map(p => `
+              <div class="product-card">
+                ${p.image
+                  ? `<img class="product-img" src="${p.image}" alt="${p.title}">`
+                  : `<div class="product-img">Product Photo</div>`
+                }
+                <div class="product-body">
+                  <div class="product-tag">${p.tag}</div>
+                  <div class="product-title">${p.title}</div>
+                  <div class="product-price">${p.price}</div>
+                  <a class="buy-btn" href="${p.url}" target="_blank" rel="noopener">Check Price ↗</a>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      html += `<div class="section-label">${ch.title} Accounts</div>`;
+      html += `
+        <div class="links-grid">
+          ${ch.links.map(item => `
+            <a class="link-card" href="${item.url}" target="_blank" rel="noopener">
+              <div class="link-icon">${ICONS[item.platform] || ICONS.link}</div>
+              <div class="link-info">
+                <div class="link-name">${item.name}</div>
+                <div class="link-sub">${item.sub}</div>
+              </div>
+            </a>
+          `).join("")}
+        </div>
+      `;
+
+      if (ch.featured) {
+        html += `
+          <a class="feature-card" href="${ch.featured.url}" target="_blank" rel="noopener">
+            <div>
+              <div class="feature-badge">${ch.featured.badge}</div>
+              <div class="feature-title">${ch.featured.title}</div>
+            </div>
+            <div class="feature-arrow">↗</div>
+          </a>
+        `;
+      }
+
+      area.innerHTML = html;
+    }
+
+    function selectTab(key) {
+      if (!CHANNELS[key]) key = "main";
+      currentTab = key;
+      history.replaceState(null, "", "#" + key);
+      renderTabs();
+      renderHeader(CHANNELS[key]);
+      renderContent(CHANNELS[key]);
+    }
+
+    function setStoreFilter(cat) {
+      storeFilter = cat;
+      renderContent(CHANNELS.store);
+    }
+
+    // URL hash se direct tab kholne ka support (e.g. #store, #facts, #ai)
+    const initialHash = location.hash.replace("#", "").toLowerCase();
+    selectTab(CHANNELS[initialHash] ? initialHash : "main");
+  </script>
+</body>
+</html>
