@@ -1,6 +1,6 @@
 /* ==========================================================================
    FIGENTRA & VARNOVYA — UNIFIED MASTER ENGINE (content.js)
-   Single Google Sheet Backend + 7 Brands + 55 Official Social Accounts
+   Exact Logo-Matched Colors + 7 Brands + 55 Official Social Accounts
    ========================================================================== */
 
 const FIGENTRA_CONFIG = {
@@ -20,7 +20,7 @@ const FIGENTRA_CONFIG = {
 };
 
 /* ==========================================================================
-   ALL 7 BRANDS & 55 VERIFIED SOCIAL ACCOUNTS
+   ALL 7 BRANDS & 55 VERIFIED SOCIAL ACCOUNTS (LOGO-MATCHED COLORS)
    ========================================================================== */
 const FIGENTRA_BRANDS = [
   {
@@ -54,8 +54,8 @@ const FIGENTRA_BRANDS = [
     name: "Figentra Facts",
     handle: "@figentrafacts",
     logo: "facts.png",
-    accent: "#3b82f6",
-    accentSoft: "rgba(59, 130, 246, 0.16)",
+    accent: "#2563eb",
+    accentSoft: "rgba(37, 99, 235, 0.22)",
     accentText: "#ffffff",
     bio: "Mind-blowing facts, science stories, untold mysteries, and deep knowledge bites.",
     accountsTitle: "FIGENTRA FACTS ACCOUNTS",
@@ -77,8 +77,8 @@ const FIGENTRA_BRANDS = [
     name: "Figentra Updates",
     handle: "@figentraupdates",
     logo: "updates.png",
-    accent: "#eab308",
-    accentSoft: "rgba(234, 179, 8, 0.16)",
+    accent: "#ffe600",
+    accentSoft: "rgba(255, 230, 0, 0.22)",
     accentText: "#090b10",
     bio: "Fast trending updates, viral highlights, and daily digital alerts from around the world.",
     accountsTitle: "FIGENTRA UPDATES ACCOUNTS",
@@ -101,7 +101,7 @@ const FIGENTRA_BRANDS = [
     handle: "@figentraai",
     logo: "ai.png",
     accent: "#a855f7",
-    accentSoft: "rgba(168, 85, 247, 0.16)",
+    accentSoft: "rgba(168, 85, 247, 0.22)",
     accentText: "#ffffff",
     bio: "AI tutorials, realistic AI videos, master prompts, and next-gen creator workflows.",
     accountsTitle: "FIGENTRA AI ACCOUNTS",
@@ -121,9 +121,9 @@ const FIGENTRA_BRANDS = [
     name: "Figentra Digital",
     handle: "@figentradigital",
     logo: "digital.png",
-    accent: "#14b8a6",
-    accentSoft: "rgba(20, 184, 166, 0.16)",
-    accentText: "#042f2e",
+    accent: "#00f5c4",
+    accentSoft: "rgba(0, 245, 196, 0.22)",
+    accentText: "#04221c",
     bio: "Social media updates, creator growth systems, digital skills, and online earning guides.",
     accountsTitle: "FIGENTRA DIGITAL ACCOUNTS",
     links: [
@@ -141,9 +141,9 @@ const FIGENTRA_BRANDS = [
     name: "Figentra Store",
     handle: "@figentrastore",
     logo: "store.png",
-    accent: "#f97316",
-    accentSoft: "rgba(249, 115, 22, 0.16)",
-    accentText: "#ffffff",
+    accent: "#f2b42d",
+    accentSoft: "rgba(242, 180, 45, 0.24)",
+    accentText: "#1a1202",
     bio: "Handpicked Men's & Women's fashion — sneakers, apparel, watches, and everyday style picks.",
     accountsTitle: "FIGENTRA STORE ACCOUNTS",
     links: [
@@ -162,20 +162,20 @@ const FIGENTRA_BRANDS = [
     name: "Varnovya Comics",
     handle: "@varnovya",
     logo: "varnovya.png",
-    accent: "#00d4ff",
-    accentSoft: "rgba(0, 212, 255, 0.16)",
-    accentText: "#041624",
+    accent: "#2575fc",
+    accentSoft: "rgba(37, 117, 252, 0.28)",
+    accentText: "#ffffff",
     bio: "Official Comics & Manhwa Studio by Figentra — Read free English & Hindi Action, Sci-Fi, Comedy, Romance, and Horror comics.",
     accountsTitle: "VARNOVYA OFFICIAL ACCOUNTS",
     portalUrl: "varnovya.html",
     portalLabel: "Open Varnovya Comics Portal →",
     links: [
-      { platform: "instagram", name: "Instagram — Varnovya", handle: "@varnovya", url: "https://www.instagram.com/varnovya?fqnt=MW53dmc1ZWNmbGt2bQ==" },
-      { platform: "instagram", name: "Instagram — Varnovya1", handle: "@varnovya1", url: "https://www.instagram.com/varnovya1?evlk=MTJsZDNvNDY5dGg2Mw==" },
-      { platform: "youtube", name: "YouTube — Varnovya", handle: "@Varnovya", url: "https://www.youtube.com/@Varnovya" },
-      { platform: "youtube", name: "YouTube — Varnovya1", handle: "@Varnovya1", url: "https://www.youtube.com/@Varnovya1" },
+      { platform: "instagram", name: "Instagram", handle: "@varnovya", url: "https://www.instagram.com/varnovya?fqnt=MW53dmc1ZWNmbGt2bQ==" },
+      { platform: "instagram", name: "Instagram 2", handle: "@varnovya1", url: "https://www.instagram.com/varnovya1?evlk=MTJsZDNvNDY5dGg2Mw==" },
+      { platform: "youtube", name: "YouTube", handle: "@Varnovya", url: "https://www.youtube.com/@Varnovya" },
+      { platform: "youtube", name: "YouTube 2", handle: "@Varnovya1", url: "https://www.youtube.com/@Varnovya1" },
       { platform: "telegram", name: "Telegram", handle: "t.me/varnoviya", url: "https://t.me/varnoviya" },
-      { platform: "whatsapp", name: "WhatsApp", handle: "Varnovya Official", url: "https://whatsapp.com/channel/0029Vb9nPad8KMqk0u4pCH14" }
+      { platform: "whatsapp", name: "WhatsApp", handle: "Official Channel", url: "https://whatsapp.com/channel/0029Vb9nPad8KMqk0u4pCH14" }
     ]
   }
 ];
