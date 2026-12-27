@@ -1,16 +1,16 @@
-const CACHE_NAME = 'intragraphic-v1';
-const CORE_ASSETS = [
+const CACHE_NAME = 'intragraphic-cache-v1';
+const CORE_FILES = [
   './',
   './index.html',
+  './assets-config.js',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png',
-  '../content.js'
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_FILES))
   );
   self.skipWaiting();
 });
@@ -26,30 +26,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
 
-  // Google Sheets / external APIs: Network first, fallback to cache
-  if (url.origin !== self.location.origin) {
+  const url = new URL(event.request.url);
+  if (url.origin === self.location.origin) {
+    // Network-first for app files so updates appear immediately
     event.respondWith(
       fetch(event.request)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
           return res;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
     );
-    return;
   }
-
-  // Local app files: Network first so updates apply fast, offline fallback to cache
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        return res;
-      })
-      .catch(() => caches.match(event.request))
-  );
 });
