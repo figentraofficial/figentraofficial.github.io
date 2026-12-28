@@ -5187,6 +5187,50 @@
       updateQuickPill();
       renderActionStrip();
     })();
+    /* ==================== MULTI-SAVE FIX (2nd/3rd Direct Save Bar) ==================== */
+    (() => {
+      let lastUrl = null, barTimer = null, curBlob = null, curName = 'IntraGraphic_Design.png';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:10px;right:10px;bottom:14px;z-index:9999;background:#0F172A;border:1.5px solid #14B8A6;border-radius:12px;padding:8px 10px;display:none;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.6);';
+      bar.innerHTML = `<a id="igDirectDl" style="flex:1;background:#F97316;color:#fff;text-decoration:none;text-align:center;padding:9px 10px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⬇️ Tap to Save</a><button id="igDirectSh" style="background:#14B8A6;color:#042F2E;border:none;padding:9px 11px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">📤 Share</button><button id="igDirectX" style="background:#1E293B;color:#94A3B8;border:none;padding:9px 10px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">✕</button>`;
+      document.body.appendChild(bar);
+
+      const aEl = document.getElementById('igDirectDl');
+      document.getElementById('igDirectX').onclick = () => { bar.style.display = 'none'; };
+      document.getElementById('igDirectSh').onclick = async () => {
+        if (!curBlob) return;
+        const f = new File([curBlob], curName, { type: curBlob.type || 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          try { await navigator.share({ files: [f], title: curName }); bar.style.display = 'none'; return; } catch (_) {}
+        }
+        aEl.click();
+      };
+
+      try {
+        downloadBlob = function (blob, filename) {
+          if (lastUrl) { try { URL.revokeObjectURL(lastUrl); } catch (_) {} }
+          curBlob = blob;
+          curName = filename || 'IntraGraphic_Design.png';
+          lastUrl = URL.createObjectURL(blob);
+
+          aEl.href = lastUrl;
+          aEl.download = curName;
+          aEl.textContent = '⬇️ Save: ' + curName;
+          bar.style.display = 'flex';
+          clearTimeout(barTimer);
+          barTimer = setTimeout(() => { bar.style.display = 'none'; }, 25000);
+
+          const tmp = document.createElement('a');
+          tmp.href = lastUrl;
+          tmp.download = curName;
+          tmp.rel = 'noopener';
+          document.body.appendChild(tmp);
+          tmp.click();
+          tmp.remove();
+          if (typeof showToast === 'function') showToast('Saved / Ready: ' + curName);
+        };
+      } catch (_) {}
+    })();
 
   })();
   </script>
