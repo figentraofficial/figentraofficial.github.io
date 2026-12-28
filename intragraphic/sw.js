@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intragraphic-cache-v2';
+const CACHE_NAME = 'intragraphic-cache-v3';
 const CORE_FILES = [
   './',
   './index.html',
@@ -31,8 +31,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
     url.origin === self.location.origin ||
-    url.hostname.includes('fonts.googleapis.com') ||
-    url.hostname.includes('fonts.gstatic.com') ||
+    url.hostname === 'fonts.googleapis.com' ||
+    url.hostname === 'fonts.gstatic.com' ||
     url.hostname === 'cdn.jsdelivr.net'
   ) {
     event.respondWith(
