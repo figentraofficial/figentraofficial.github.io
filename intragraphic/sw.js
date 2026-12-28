@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intragraphic-cache-v4';
+const CACHE_NAME = 'intragraphic-cache-v5';
 const CORE_FILES = [
   './',
   './index.html',
@@ -11,7 +11,9 @@ const CORE_FILES = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(CORE_FILES.map((file) => cache.add(file)))
+      Promise.allSettled(
+        CORE_FILES.map((file) => cache.add(new Request(file, { cache: 'reload' })))
+      )
     )
   );
   self.skipWaiting();
@@ -29,14 +31,20 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  const isSameOrigin = url.origin === self.location.origin;
+
   if (
-    url.origin === self.location.origin ||
+    isSameOrigin ||
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com' ||
     url.hostname === 'cdn.jsdelivr.net'
   ) {
+    const req = isSameOrigin
+      ? new Request(event.request.url, { cache: 'no-cache' })
+      : event.request;
+
     event.respondWith(
-      fetch(event.request)
+      fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();
@@ -44,7 +52,9 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
+        .catch(() =>
+          caches.match(event.request).then((r) => r || caches.match('./index.html'))
+        )
     );
   }
 });
