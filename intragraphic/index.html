@@ -4531,6 +4531,663 @@
       state.pages = [serializePage()]; state.currentPageIdx = 0;
       closeToolTray(); renderPageStrip();
     })();
+        /* ==================== UPGRADE ADD-ON: MANUAL FREE-CROP, ALL RATIOS & SELECTIVE LAYER MERGE ==================== */
+    (() => {
+      // 1. Add-on Styles (Injected automatically — no <head> edit needed)
+      const addStyle = document.createElement('style');
+      addStyle.textContent = `
+        .crop-modal { position:fixed; inset:0; background:#0B1120; display:none; flex-direction:column; z-index:85; }
+        .crop-modal.open { display:flex; }
+        .crop-stage { flex:1; position:relative; display:flex; align-items:center; justify-content:center; padding:10px; overflow:hidden; touch-action:none; }
+        #proCropCanvas { max-width:94vw; max-height:54dvh; border-radius:6px; touch-action:none; display:block; }
+        .crop-dim-pill { position:absolute; top:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.9); border:1px solid #334155; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#F8FAFC; pointer-events:none; }
+        .crop-dock { background:#111827; border-top:1px solid #2D3B52; padding:8px 10px; }
+        .layer-chk { width:18px; height:18px; accent-color:#14B8A6; cursor:pointer; flex-shrink:0; }
+        .layer-item.merge-picked { border-color:#14B8A6; background:#16313A; }
+        .merge-bar { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; color:#94A3B8; padding:2px 2px 4px; }
+      `;
+      document.head.appendChild(addStyle);
+
+      // 2. Direct "✂️ Crop" Button on Floating Quick Pill
+      const qpEditEl = document.getElementById('qpEdit');
+      const qpCropBtn = document.createElement('button');
+      qpCropBtn.className = 'qp-btn';
+      qpCropBtn.id = 'qpCrop';
+      qpCropBtn.textContent = '✂️ Crop';
+      qpCropBtn.style.display = 'none';
+      qpEditEl.insertAdjacentElement('afterend', qpCropBtn);
+      qpCropBtn.onclick = () => {
+        const sel = getSelected();
+        if (sel && (sel.type === 'image' || sel.type === 'sticker')) openCropMaskModal(sel);
+      };
+
+      const _origUpdateQuickPill = updateQuickPill;
+      updateQuickPill = function () {
+        _origUpdateQuickPill();
+        const sel = getSelected();
+        qpCropBtn.style.display = (sel && !state.drawMode && !state.cleanPreview && (sel.type === 'image' || sel.type === 'sticker')) ? 'inline-flex' : 'none';
+      };
+
+      // 3. Canvas Ratio & Size Modal (Available in BOTH ⋮ menu AND Canvas bottom tab)
+      const ALL_CANVAS_RATIOS = [
+        ['1:1 Square', 1080, 1080], ['4:5 Insta', 1080, 1350],
+        ['3:4 Classic', 1080, 1440], ['2:3 Comic/Card', 1080, 1620],
+        ['9:16 Reels/Story', 1080, 1920], ['16:9 YouTube', 1280, 720],
+        ['16:9 Full HD', 1920, 1080], ['4:3 Slide', 1440, 1080],
+        ['3:2 Photo', 1620, 1080], ['21:9 Cinema', 2520, 1080],
+        ['2:1 Banner', 1600, 800], ['FB Cover', 1200, 628],
+        ['A4 300 DPI', 2480, 3508], ['Card 5×7"', 1500, 2100],
+        ['Card 6×9"', 1800, 2700], ['Envelope 4×8"', 1200, 2400]
+      ];
+
+      function openCanvasRatioModal() {
+        openModal(`
+          <div class="modal-head"><strong>Canvas Ratios &amp; Manual Size</strong><button class="icon-btn" id="mClose">✕</button></div>
+          <div style="font-size:11px;font-weight:700;color:var(--sub);margin-bottom:5px;">All Ratio Presets</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:215px;overflow-y:auto;margin-bottom:9px;">
+            ${ALL_CANVAS_RATIOS.map(([lb, w, h]) => `<button class="btn" style="height:auto;padding:6px;flex-direction:column;" data-sz="${w}x${h}"><span>${lb}</span><small style="color:var(--sub);font-size:9.5px;">${w}×${h}</small></button>`).join('')}
+          </div>
+          <div style="font-size:11px;font-weight:700;color:var(--sub);margin-bottom:4px;">Manual Custom Size (Width × Height)</div>
+          <div class="row">
+            <input type="number" id="csW" class="input" value="${state.width}" min="200" max="4096" />
+            <button class="btn sm" id="csSwap" title="Swap Portrait/Landscape">⇄</button>
+            <input type="number" id="csH" class="input" value="${state.height}" min="200" max="4096" />
+            <button class="btn primary" id="csApply">Set</button>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Quick Scale Size</span><span id="csScaleVal">100%</span></div>
+            <input type="range" id="csScaleSl" min="50" max="200" value="100" />
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:8px 0;" />
+          <div class="row" style="margin-bottom:0;">
+            <button class="btn sm full" id="mImpPlp">📥 Import .PLP</button>
+            <button class="btn sm full" id="mNewCanvas">✨ Blank</button>
+            <button class="btn sm danger full" id="mClearCache">Clear Cache</button>
+          </div>
+        `);
+        const baseW = state.width, baseH = state.height;
+        document.getElementById('mClose').onclick = closeModal;
+        modalCard.querySelectorAll('[data-sz]').forEach(b => b.onclick = () => {
+          const [w, h] = b.dataset.sz.split('x').map(Number);
+          state.width = w; state.height = h; fitStage(); pushHistory(); closeModal(); showToast(`Canvas: ${w}×${h}`);
+        });
+        document.getElementById('csSwap').onclick = () => {
+          const wEl = document.getElementById('csW'), hEl = document.getElementById('csH');
+          const tmp = wEl.value; wEl.value = hEl.value; hEl.value = tmp;
+        };
+        document.getElementById('csScaleSl').oninput = e => {
+          const p = Number(e.target.value);
+          document.getElementById('csScaleVal').textContent = p + '%';
+          document.getElementById('csW').value = Math.max(200, Math.min(4096, Math.round(baseW * (p / 100))));
+          document.getElementById('csH').value = Math.max(200, Math.min(4096, Math.round(baseH * (p / 100))));
+        };
+        document.getElementById('csApply').onclick = () => {
+          state.width = Math.max(200, Math.min(4096, Number(document.getElementById('csW').value) || 1080));
+          state.height = Math.max(200, Math.min(4096, Number(document.getElementById('csH').value) || 1080));
+          fitStage(); pushHistory(); closeModal(); showToast(`Canvas: ${state.width}×${state.height}`);
+        };
+        document.getElementById('mImpPlp').onclick = () => { closeModal(); document.getElementById('importPlpInput').click(); };
+        document.getElementById('mNewCanvas').onclick = () => { closeModal(); resetBlankCanvas(); };
+        document.getElementById('mClearCache').onclick = async () => {
+          if (!confirm('Clear app cache?')) return;
+          if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+          closeModal(); showToast('Cache cleared');
+        };
+      }
+      document.getElementById('moreMenuBtn').onclick = openCanvasRatioModal;
+
+      // Also inject "📐 Size/Ratio" button directly inside the Canvas bottom strip
+      const _origRenderActionStrip = renderActionStrip;
+      renderActionStrip = function () {
+        _origRenderActionStrip();
+        if (state.activeTab === 'canvas') {
+          const btn = document.createElement('button');
+          btn.className = 'act-btn';
+          btn.innerHTML = '<span class="ic">📐</span><span class="lb">Size/Ratio</span>';
+          btn.onclick = openCanvasRatioModal;
+          actionStrip.insertBefore(btn, actionStrip.firstChild);
+        }
+      };
+
+      // 4. Fullscreen Interactive Manual Free-Crop + All Ratios + Shape Mask Studio
+      const cropModal = document.createElement('div');
+      cropModal.className = 'crop-modal';
+      cropModal.id = 'proCropModal';
+      cropModal.innerHTML = `
+        <header class="topbar">
+          <div class="tb-group">
+            <button class="icon-btn" id="pcCancel">✕</button>
+            <strong style="font-size:13.5px;">Manual Crop &amp; Ratios</strong>
+          </div>
+          <div class="tb-group">
+            <button class="btn sm" id="pcReset">↺ Reset</button>
+            <button class="btn teal sm" id="pcApply">Apply ✓</button>
+          </div>
+        </header>
+        <div class="crop-stage" id="pcStage">
+          <div class="crop-dim-pill" id="pcDimPill">0 × 0 px</div>
+          <canvas id="proCropCanvas" class="checkerboard"></canvas>
+        </div>
+        <div class="crop-dock">
+          <div class="sub-tabs" id="pcSubTabs" style="margin-bottom:6px;">
+            <button class="sub-tab active" data-pct="crop">✂️ Crop &amp; Ratios</button>
+            <button class="sub-tab" data-pct="mask">⬡ Shape Mask &amp; Border</button>
+          </div>
+          <div id="pcPaneCrop">
+            <div class="scroll-row" id="pcRatioRow" style="margin-bottom:6px;"></div>
+            <div class="row" style="margin-bottom:6px;">
+              <button class="btn sm" id="pcRotL">↺ -90°</button>
+              <button class="btn sm" id="pcRotR">↻ +90°</button>
+              <button class="btn sm" id="pcFlH">⇄ Flip H</button>
+              <button class="btn sm" id="pcFlV">⇅ Flip V</button>
+              <button class="btn blue sm" id="pcSavePng">⬇️ PNG</button>
+            </div>
+            <div class="row" style="margin-bottom:0;">
+              <span style="font-size:10.5px;color:var(--sub);white-space:nowrap;">Manual Box:</span>
+              <input type="number" id="pcInW" class="input" style="height:28px;font-size:11.5px;" min="20" placeholder="W" />
+              <span style="font-size:11px;">×</span>
+              <input type="number" id="pcInH" class="input" style="height:28px;font-size:11.5px;" min="20" placeholder="H" />
+              <button class="btn sm" id="pcSetBox">Set</button>
+            </div>
+          </div>
+          <div id="pcPaneMask" style="display:none;">
+            <div class="scroll-row" id="pcMaskRow" style="margin-bottom:7px;"></div>
+            <div class="row" style="margin-bottom:0;">
+              <input type="color" id="pcBCol" value="#FFFFFF" style="width:34px;height:28px;border:none;background:none;" />
+              <div style="flex:1;">
+                <div class="slider-head"><span>Cutout Outline</span><span id="pcBWVal">0px</span></div>
+                <input type="range" id="pcBWSl" min="0" max="24" value="0" />
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(cropModal);
+
+      const CROP_RATIOS = [
+        { id: 'free', label: 'Free', r: null },
+        { id: '1:1', label: '1:1', r: 1 },
+        { id: '4:5', label: '4:5', r: 4 / 5 },
+        { id: '3:4', label: '3:4', r: 3 / 4 },
+        { id: '2:3', label: '2:3', r: 2 / 3 },
+        { id: '4:3', label: '4:3', r: 4 / 3 },
+        { id: '3:2', label: '3:2', r: 3 / 2 },
+        { id: '16:9', label: '16:9', r: 16 / 9 },
+        { id: '9:16', label: '9:16', r: 9 / 16 },
+        { id: '21:9', label: '21:9', r: 21 / 9 },
+        { id: '2:1', label: '2:1', r: 2 },
+        { id: '5:7', label: '5:7', r: 5 / 7 },
+        { id: 'a4', label: 'A4', r: 1 / 1.414 }
+      ];
+
+      const pcCanvas = document.getElementById('proCropCanvas');
+      const pcCtx = pcCanvas.getContext('2d');
+      let pcLayer = null, pcWorkCanvas = null, pcRot = 0, pcFlipX = false, pcFlipY = false;
+      let pcRatio = null, pcRatioId = 'free';
+      let pcBox = { x: 0, y: 0, w: 1, h: 1 }; // normalized 0..1 on pcWorkCanvas
+      let pcPad = 18, pcDrawRect = { x: 18, y: 18, w: 300, h: 300 };
+      let pcDrag = null;
+
+      function rebuildPcSource(resetBox = true) {
+        if (!pcLayer || !pcLayer.imgEl) return;
+        const img = pcLayer.imgEl;
+        const swapped = (Math.abs(pcRot) % 180) === 90;
+        const sw = swapped ? img.height : img.width;
+        const sh = swapped ? img.width : img.height;
+        const workC = document.createElement('canvas');
+        workC.width = sw; workC.height = sh;
+        const wg = workC.getContext('2d');
+        wg.translate(sw / 2, sh / 2);
+        wg.rotate((pcRot * Math.PI) / 180);
+        wg.scale(pcFlipX ? -1 : 1, pcFlipY ? -1 : 1);
+        wg.drawImage(img, -img.width / 2, -img.height / 2);
+        pcWorkCanvas = workC;
+
+        const maxDisp = 760;
+        const sc = Math.min(1, maxDisp / Math.max(sw, sh));
+        const dw = Math.max(120, Math.round(sw * sc));
+        const dh = Math.max(120, Math.round(sh * sc));
+        pcPad = Math.max(16, Math.round(Math.min(dw, dh) * 0.05));
+        pcCanvas.width = dw + pcPad * 2;
+        pcCanvas.height = dh + pcPad * 2;
+        pcDrawRect = { x: pcPad, y: pcPad, w: dw, h: dh };
+        if (resetBox) pcBox = { x: 0, y: 0, w: 1, h: 1 };
+        drawPcCanvas();
+      }
+
+      function applyPcAspect(ratioVal) {
+        if (!pcWorkCanvas || !ratioVal) { drawPcCanvas(); return; }
+        const W = pcWorkCanvas.width, H = pcWorkCanvas.height;
+        const cx = (pcBox.x + pcBox.w / 2) * W;
+        const cy = (pcBox.y + pcBox.h / 2) * H;
+        let bw = pcBox.w * W, bh = pcBox.h * H;
+        if (bw / bh > ratioVal) bw = bh * ratioVal;
+        else bh = bw / ratioVal;
+        if (bw > W) { bw = W; bh = bw / ratioVal; }
+        if (bh > H) { bh = H; bw = bh * ratioVal; }
+        let bx = Math.max(0, Math.min(W - bw, cx - bw / 2));
+        let by = Math.max(0, Math.min(H - bh, cy - bh / 2));
+        pcBox = { x: bx / W, y: by / H, w: bw / W, h: bh / H };
+        drawPcCanvas();
+      }
+
+      function drawPcCanvas() {
+        if (!pcWorkCanvas) return;
+        const g = pcCtx, r = pcDrawRect;
+        g.clearRect(0, 0, pcCanvas.width, pcCanvas.height);
+        g.drawImage(pcWorkCanvas, r.x, r.y, r.w, r.h);
+
+        const bx = r.x + pcBox.x * r.w;
+        const by = r.y + pcBox.y * r.h;
+        const bw = pcBox.w * r.w;
+        const bh = pcBox.h * r.h;
+
+        // Dim outside crop area
+        g.save();
+        g.fillStyle = 'rgba(0,0,0,0.62)';
+        g.beginPath();
+        g.rect(r.x, r.y, r.w, r.h);
+        g.rect(bx, by, bw, bh);
+        g.fill('evenodd');
+        g.restore();
+
+        // Optional Shape Mask Preview inside crop box
+        if (pcLayer && pcLayer.mask && pcLayer.mask !== 'none') {
+          g.save();
+          g.translate(bx + bw / 2, by + bh / 2);
+          applyShapePath(g, pcLayer.mask, bw, bh);
+          g.strokeStyle = '#14B8A6';
+          g.lineWidth = 2.5;
+          g.setLineDash([6, 4]);
+          g.stroke();
+          g.restore();
+        }
+
+        // Rule of thirds grid + white border
+        g.save();
+        g.strokeStyle = 'rgba(255,255,255,0.35)';
+        g.lineWidth = 1;
+        for (let i = 1; i <= 2; i++) {
+          g.beginPath();
+          g.moveTo(bx + (bw / 3) * i, by); g.lineTo(bx + (bw / 3) * i, by + bh);
+          g.moveTo(bx, by + (bh / 3) * i); g.lineTo(bx + bw, by + (bh / 3) * i);
+          g.stroke();
+        }
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 2.5;
+        g.strokeRect(bx, by, bw, bh);
+
+        // 4 Corner Handles + 4 Edge Handles
+        const hr = Math.max(8, Math.round(pcPad * 0.45));
+        const corners = [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]];
+        corners.forEach(([hx, hy]) => {
+          g.fillStyle = '#3B82F6'; g.strokeStyle = '#FFFFFF'; g.lineWidth = 2.5;
+          g.beginPath(); g.arc(hx, hy, hr, 0, Math.PI * 2); g.fill(); g.stroke();
+        });
+        g.fillStyle = '#F97316'; g.strokeStyle = '#FFFFFF'; g.lineWidth = 2;
+        const barL = Math.min(28, bw * 0.24), barV = Math.min(28, bh * 0.24);
+        g.fillRect(bx + bw / 2 - barL / 2, by - 4, barL, 8);
+        g.fillRect(bx + bw / 2 - barL / 2, by + bh - 4, barL, 8);
+        g.fillRect(bx - 4, by + bh / 2 - barV / 2, 8, barV);
+        g.fillRect(bx + bw - 4, by + bh / 2 - barV / 2, 8, barV);
+        g.restore();
+
+        const pxW = Math.max(1, Math.round(pcBox.w * pcWorkCanvas.width));
+        const pxH = Math.max(1, Math.round(pcBox.h * pcWorkCanvas.height));
+        document.getElementById('pcDimPill').textContent = `${pxW} × ${pxH} px`;
+        document.getElementById('pcInW').value = pxW;
+        document.getElementById('pcInH').value = pxH;
+      }
+
+      function pcEventCoords(e) {
+        const rect = pcCanvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * pcCanvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * pcCanvas.height
+        };
+      }
+
+      pcCanvas.addEventListener('pointerdown', e => {
+        if (!pcWorkCanvas) return;
+        pcCanvas.setPointerCapture(e.pointerId);
+        const pt = pcEventCoords(e), r = pcDrawRect;
+        const bx = r.x + pcBox.x * r.w, by = r.y + pcBox.y * r.h;
+        const bw = pcBox.w * r.w, bh = pcBox.h * r.h;
+        const tol = Math.max(24, pcPad * 1.45);
+        let handle = null;
+        if (Math.hypot(pt.x - bx, pt.y - by) < tol) handle = 'nw';
+        else if (Math.hypot(pt.x - (bx + bw), pt.y - by) < tol) handle = 'ne';
+        else if (Math.hypot(pt.x - bx, pt.y - (by + bh)) < tol) handle = 'sw';
+        else if (Math.hypot(pt.x - (bx + bw), pt.y - (by + bh)) < tol) handle = 'se';
+        else if (Math.abs(pt.y - by) < tol && pt.x > bx && pt.x < bx + bw) handle = 'n';
+        else if (Math.abs(pt.y - (by + bh)) < tol && pt.x > bx && pt.x < bx + bw) handle = 's';
+        else if (Math.abs(pt.x - bx) < tol && pt.y > by && pt.y < by + bh) handle = 'w';
+        else if (Math.abs(pt.x - (bx + bw)) < tol && pt.y > by && pt.y < by + bh) handle = 'e';
+        else if (pt.x >= bx && pt.x <= bx + bw && pt.y >= by && pt.y <= by + bh) handle = 'move';
+        if (handle) pcDrag = { handle, sx: pt.x, sy: pt.y, orig: { ...pcBox } };
+      });
+
+      pcCanvas.addEventListener('pointermove', e => {
+        if (!pcDrag || !pcWorkCanvas) return;
+        const pt = pcEventCoords(e), r = pcDrawRect;
+        const dx = (pt.x - pcDrag.sx) / r.w;
+        const dy = (pt.y - pcDrag.sy) / r.h;
+        const o = pcDrag.orig, h = pcDrag.handle;
+        const minF = 0.06;
+        let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+
+        if (h === 'move') {
+          const nx = Math.max(0, Math.min(1 - o.w, o.x + dx));
+          const ny = Math.max(0, Math.min(1 - o.h, o.y + dy));
+          pcBox = { x: nx, y: ny, w: o.w, h: o.h };
+          drawPcCanvas(); return;
+        }
+
+        if (h.includes('w')) x1 = Math.max(0, Math.min(x2 - minF, o.x + dx));
+        if (h.includes('e')) x2 = Math.min(1, Math.max(x1 + minF, o.x + o.w + dx));
+        if (h.includes('n')) y1 = Math.max(0, Math.min(y2 - minF, o.y + dy));
+        if (h.includes('s')) y2 = Math.min(1, Math.max(y1 + minF, o.y + o.h + dy));
+
+        if (pcRatio) {
+          const W = pcWorkCanvas.width, H = pcWorkCanvas.height;
+          let pw = (x2 - x1) * W, ph = (y2 - y1) * H;
+          if (h === 'n' || h === 's') {
+            pw = ph * pcRatio;
+            const cx = (o.x + o.w / 2) * W;
+            let nx1 = cx - pw / 2, nx2 = cx + pw / 2;
+            if (nx1 < 0) { nx1 = 0; nx2 = Math.min(W, pw); }
+            if (nx2 > W) { nx2 = W; nx1 = Math.max(0, W - pw); }
+            pw = nx2 - nx1; ph = pw / pcRatio;
+            x1 = nx1 / W; x2 = nx2 / W;
+            if (h === 'n') y1 = Math.max(0, y2 - ph / H);
+            else y2 = Math.min(1, y1 + ph / H);
+          } else {
+            ph = pw / pcRatio;
+            if (h === 'nw' || h === 'ne') {
+              if (y2 * H - ph < 0) { ph = y2 * H; pw = ph * pcRatio; }
+              y1 = (y2 * H - ph) / H;
+              if (h === 'nw') x1 = (x2 * W - pw) / W; else x2 = (x1 * W + pw) / W;
+            } else if (h === 'sw' || h === 'se') {
+              if (y1 * H + ph > H) { ph = H - y1 * H; pw = ph * pcRatio; }
+              y2 = (y1 * H + ph) / H;
+              if (h === 'sw') x1 = (x2 * W - pw) / W; else x2 = (x1 * W + pw) / W;
+            } else {
+              const cy = (o.y + o.h / 2) * H;
+              let ny1 = cy - ph / 2, ny2 = cy + ph / 2;
+              if (ny1 < 0) { ny1 = 0; ny2 = Math.min(H, ph); }
+              if (ny2 > H) { ny2 = H; ny1 = Math.max(0, H - ph); }
+              ph = ny2 - ny1; pw = ph * pcRatio;
+              y1 = ny1 / H; y2 = ny2 / H;
+              if (h === 'w') x1 = Math.max(0, x2 - pw / W); else x2 = Math.min(1, x1 + pw / W);
+            }
+          }
+        }
+        pcBox = { x: Math.max(0, x1), y: Math.max(0, y1), w: Math.max(minF, x2 - x1), h: Math.max(minF, y2 - y1) };
+        drawPcCanvas();
+      });
+
+      const endPcDrag = () => { pcDrag = null; };
+      pcCanvas.addEventListener('pointerup', endPcDrag);
+      pcCanvas.addEventListener('pointercancel', endPcDrag);
+
+      function renderPcControls() {
+        const rRow = document.getElementById('pcRatioRow');
+        rRow.innerHTML = CROP_RATIOS.map(rt => `<button class="btn sm ${pcRatioId === rt.id ? 'active' : ''}" data-pcr="${rt.id}">${rt.label}</button>`).join('');
+        rRow.querySelectorAll('[data-pcr]').forEach(b => b.onclick = () => {
+          const item = CROP_RATIOS.find(x => x.id === b.dataset.pcr);
+          pcRatioId = item.id; pcRatio = item.r;
+          renderPcControls();
+          if (pcRatio) applyPcAspect(pcRatio);
+        });
+        const mRow = document.getElementById('pcMaskRow');
+        const masks = ['none', 'circle', 'rounded', 'star', 'starburst', 'diamond', 'hexagon', 'heart', 'arch'];
+        mRow.innerHTML = masks.map(m => `<button class="btn sm ${(pcLayer.mask || 'none') === m ? 'active' : ''}" data-pcm="${m}">${m.toUpperCase()}</button>`).join('');
+        mRow.querySelectorAll('[data-pcm]').forEach(b => b.onclick = () => {
+          pcLayer.mask = b.dataset.pcm;
+          renderPcControls(); drawPcCanvas(); requestRender();
+        });
+        document.getElementById('pcBWSl').value = pcLayer.borderWidth || 0;
+        document.getElementById('pcBWVal').textContent = (pcLayer.borderWidth || 0) + 'px';
+        document.getElementById('pcBCol').value = pcLayer.borderColor || '#FFFFFF';
+      }
+
+      document.querySelectorAll('#pcSubTabs .sub-tab').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#pcSubTabs .sub-tab').forEach(x => x.classList.toggle('active', x === b));
+        document.getElementById('pcPaneCrop').style.display = b.dataset.pct === 'crop' ? 'block' : 'none';
+        document.getElementById('pcPaneMask').style.display = b.dataset.pct === 'mask' ? 'block' : 'none';
+      });
+      document.getElementById('pcRotL').onclick = () => { pcRot = (pcRot - 90 + 360) % 360; rebuildPcSource(true); };
+      document.getElementById('pcRotR').onclick = () => { pcRot = (pcRot + 90) % 360; rebuildPcSource(true); };
+      document.getElementById('pcFlH').onclick = () => { pcFlipX = !pcFlipX; rebuildPcSource(false); };
+      document.getElementById('pcFlV').onclick = () => { pcFlipY = !pcFlipY; rebuildPcSource(false); };
+      document.getElementById('pcReset').onclick = () => { pcRot = 0; pcFlipX = false; pcFlipY = false; pcRatioId = 'free'; pcRatio = null; rebuildPcSource(true); renderPcControls(); };
+      document.getElementById('pcCancel').onclick = () => cropModal.classList.remove('open');
+      document.getElementById('pcBWSl').oninput = e => { if (!pcLayer) return; pcLayer.borderWidth = Number(e.target.value); document.getElementById('pcBWVal').textContent = pcLayer.borderWidth + 'px'; requestRender(); };
+      document.getElementById('pcBCol').oninput = e => { if (!pcLayer) return; pcLayer.borderColor = e.target.value; requestRender(); };
+      document.getElementById('pcSetBox').onclick = () => {
+        if (!pcWorkCanvas) return;
+        const W = pcWorkCanvas.width, H = pcWorkCanvas.height;
+        const tw = Math.max(20, Math.min(W, Number(document.getElementById('pcInW').value) || W));
+        const th = Math.max(20, Math.min(H, Number(document.getElementById('pcInH').value) || H));
+        const cx = (pcBox.x + pcBox.w / 2) * W, cy = (pcBox.y + pcBox.h / 2) * H;
+        pcBox = { x: Math.max(0, Math.min(W - tw, cx - tw / 2)) / W, y: Math.max(0, Math.min(H - th, cy - th / 2)) / H, w: tw / W, h: th / H };
+        drawPcCanvas();
+      };
+
+      function buildCroppedCanvas() {
+        const W = pcWorkCanvas.width, H = pcWorkCanvas.height;
+        const sx = Math.round(pcBox.x * W), sy = Math.round(pcBox.y * H);
+        const sw = Math.max(8, Math.round(pcBox.w * W)), sh = Math.max(8, Math.round(pcBox.h * H));
+        const out = document.createElement('canvas');
+        out.width = sw; out.height = sh;
+        out.getContext('2d').drawImage(pcWorkCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        return out;
+      }
+
+      document.getElementById('pcSavePng').onclick = () => {
+        if (!pcWorkCanvas) return;
+        try {
+          const c = buildCroppedCanvas();
+          if (pcLayer.mask && pcLayer.mask !== 'none') {
+            const mC = document.createElement('canvas'); mC.width = c.width; mC.height = c.height;
+            const mg = mC.getContext('2d');
+            mg.save(); mg.translate(c.width / 2, c.height / 2); applyShapePath(mg, pcLayer.mask, c.width, c.height); mg.clip();
+            mg.drawImage(c, -c.width / 2, -c.height / 2); mg.restore();
+            mC.toBlob(b => b && downloadBlob(b, (pcLayer.name || 'cropped') + '.png'), 'image/png');
+          } else {
+            c.toBlob(b => b && downloadBlob(b, (pcLayer.name || 'cropped') + '.png'), 'image/png');
+          }
+        } catch (_) { showToast('Cross-origin image cannot export directly'); }
+      };
+
+      document.getElementById('pcApply').onclick = async () => {
+        if (!pcLayer || !pcWorkCanvas) return;
+        const changed = pcRot !== 0 || pcFlipX || pcFlipY || pcBox.x > 0.002 || pcBox.y > 0.002 || pcBox.w < 0.996 || pcBox.h < 0.996;
+        if (changed) {
+          try {
+            const origW = pcLayer.imgEl.width, origH = pcLayer.imgEl.height;
+            const pxScale = Math.min(pcLayer.w / Math.max(1, origW), pcLayer.h / Math.max(1, origH));
+            const outC = buildCroppedCanvas();
+            const url = outC.toDataURL('image/png');
+            pcLayer.src = url;
+            pcLayer.imgEl = await loadImage(url);
+            pcLayer.w = Math.max(40, Math.round(outC.width * pxScale));
+            pcLayer.h = Math.max(40, Math.round(outC.height * pxScale));
+          } catch (_) {
+            showToast('Cloud PNG blocked crop (use Gallery image)');
+            cropModal.classList.remove('open');
+            return;
+          }
+        }
+        cropModal.classList.remove('open');
+        pushHistory(); requestRender(); showToast('Crop & Mask applied!');
+      };
+
+      openCropMaskModal = function (layer) {
+        if (!layer || !layer.imgEl) return;
+        pcLayer = layer;
+        pcRot = 0; pcFlipX = false; pcFlipY = false;
+        pcRatioId = 'free'; pcRatio = null;
+        cropModal.classList.add('open');
+        rebuildPcSource(true);
+        renderPcControls();
+      };
+
+      // 5. Manual Selective Layer Merge (Tick checkboxes — No Hide/Unhide needed!)
+      const mergeSelectedIds = new Set();
+      const mergeBtnEl = document.getElementById('layersMergeBtn');
+
+      // Insert quick selection helper strip above Layers list
+      const mergeBar = document.createElement('div');
+      mergeBar.className = 'merge-bar';
+      mergeBar.innerHTML = `<span id="mergeCntLbl">Tick 2+ layers to merge</span><div><button class="mini-pill" id="mergeAllChk">All</button> <button class="mini-pill" id="mergeClrChk">Clear</button></div>`;
+      layersListEl.parentElement.insertBefore(mergeBar, layersListEl);
+
+      function updateMergeUiState() {
+        for (const id of Array.from(mergeSelectedIds)) {
+          if (!state.layers.some(l => l.id === id)) mergeSelectedIds.delete(id);
+        }
+        const n = mergeSelectedIds.size;
+        document.getElementById('mergeCntLbl').textContent = n ? `${n} layer(s) ticked for merge` : 'Tick 2+ layers to merge';
+        if (n >= 2) {
+          mergeBtnEl.textContent = `🧩 Merge Selected (${n})`;
+          mergeBtnEl.classList.add('teal');
+        } else {
+          mergeBtnEl.textContent = '🧩 Merge Visible';
+          mergeBtnEl.classList.remove('teal');
+        }
+      }
+
+      document.getElementById('mergeAllChk').onclick = () => {
+        state.layers.forEach(l => mergeSelectedIds.add(l.id));
+        renderLayersList();
+      };
+      document.getElementById('mergeClrChk').onclick = () => {
+        mergeSelectedIds.clear();
+        renderLayersList();
+      };
+
+      const _origRenderLayersList = renderLayersList;
+      renderLayersList = function () {
+        _origRenderLayersList();
+        layersListEl.querySelectorAll('.layer-item').forEach(row => {
+          const lid = row.dataset.lid;
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.className = 'layer-chk';
+          chk.checked = mergeSelectedIds.has(lid);
+          chk.title = 'Select to Merge';
+          if (chk.checked) row.classList.add('merge-picked');
+          chk.onclick = e => e.stopPropagation();
+          chk.onchange = () => {
+            if (chk.checked) mergeSelectedIds.add(lid);
+            else mergeSelectedIds.delete(lid);
+            row.classList.toggle('merge-picked', chk.checked);
+            updateMergeUiState();
+          };
+          row.insertBefore(chk, row.firstChild);
+        });
+        updateMergeUiState();
+      };
+
+      mergeBtnEl.onclick = async () => {
+        if (mergeSelectedIds.size === 1) {
+          showToast('Kam se kam 2 layers tick karein (ya Clear dabayein)');
+          return;
+        }
+        const useSelected = mergeSelectedIds.size >= 2;
+        const targets = useSelected
+          ? state.layers.filter(l => mergeSelectedIds.has(l.id))
+          : state.layers.filter(l => !l.hidden);
+
+        if (targets.length < 2) { showToast('Need 2+ layers to merge'); return; }
+        const msg = useSelected
+          ? `Sirf chuni hui ${targets.length} layers ko 1 layer mein merge karein?`
+          : `Sabhi ${targets.length} visible layers ko 1 layer mein merge karein?`;
+        if (!confirm(msg)) return;
+
+        const targetSet = new Set(targets.map(l => l.id));
+        const insertIdx = state.layers.findIndex(l => targetSet.has(l.id));
+
+        // Backup global settings so FX/Frame/Watermark/Other layers NEVER get baked in
+        const savedBg = state.bgType;
+        const savedFrame = state.frame;
+        const savedFx = state.globalFx;
+        const savedWm = state.proofingWatermark;
+        const savedSolo = state.soloId;
+        const savedHidden = state.layers.map(l => l.hidden);
+
+        state.bgType = 'transparent';
+        state.frame = { style: 'none', color: '#FFFFFF', width: 0 };
+        state.globalFx = defaultFx();
+        state.proofingWatermark = false;
+        state.soloId = null;
+        state.layers.forEach(l => { l.hidden = !targetSet.has(l.id); });
+
+        const mc = document.createElement('canvas');
+        mc.width = state.width; mc.height = state.height;
+        renderToContext(mc.getContext('2d'), mc.width, mc.height, true);
+
+        // Restore global state & unmerged layers' visibility
+        state.bgType = savedBg;
+        state.frame = savedFrame;
+        state.globalFx = savedFx;
+        state.proofingWatermark = savedWm;
+        state.soloId = savedSolo;
+        state.layers.forEach((l, idx) => { l.hidden = savedHidden[idx]; });
+
+        // Tightly trim transparent empty space around the merged layers
+        const idata = mc.getContext('2d').getImageData(0, 0, mc.width, mc.height).data;
+        let minX = mc.width, minY = mc.height, maxX = -1, maxY = -1;
+        for (let y = 0; y < mc.height; y += 2) {
+          for (let x = 0; x < mc.width; x += 2) {
+            if (idata[(y * mc.width + x) * 4 + 3] > 5) {
+              if (x < minX) minX = x; if (x > maxX) maxX = x;
+              if (y < minY) minY = y; if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        let finalCanvas = mc, cx = state.width / 2, cy = state.height / 2, fw = state.width, fh = state.height;
+        if (maxX > minX && maxY > minY) {
+          const pad = 6;
+          minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+          maxX = Math.min(mc.width - 1, maxX + pad); maxY = Math.min(mc.height - 1, maxY + pad);
+          fw = Math.max(20, maxX - minX + 1); fh = Math.max(20, maxY - minY + 1);
+          const tc = document.createElement('canvas');
+          tc.width = fw; tc.height = fh;
+          tc.getContext('2d').drawImage(mc, minX, minY, fw, fh, 0, 0, fw, fh);
+          finalCanvas = tc;
+          cx = minX + fw / 2; cy = minY + fh / 2;
+        }
+
+        const dataUrl = finalCanvas.toDataURL('image/png');
+        const imgEl = await loadImage(dataUrl);
+        const mergedLayer = {
+          id: uid(), type: 'image', name: `Merged (${targets.length})`,
+          src: dataUrl, imgEl, x: cx, y: cy, w: fw, h: fh,
+          rotation: 0, opacity: 1, skewX: 0, skewY: 0,
+          flipX: false, flipY: false, mask: 'none',
+          borderWidth: 0, borderColor: '#FFFFFF',
+          featherBottom: 0, shadowBlur: 0, shadowColor: 'rgba(0,0,0,0.65)',
+          blend: 'source-over', fx: defaultFx(), locked: false, hidden: false
+        };
+
+        // Remove ONLY merged layers and place new merged layer right in their original spot
+        state.layers = state.layers.filter(l => !targetSet.has(l.id));
+        state.layers.splice(Math.min(Math.max(0, insertIdx), state.layers.length), 0, mergedLayer);
+        mergeSelectedIds.clear();
+        selectLayer(mergedLayer.id);
+        pushHistory();
+        renderLayersList();
+        showToast(`${targets.length} layers merged!`);
+      };
+
+      // Refresh initial UI hooks
+      updateQuickPill();
+      renderActionStrip();
+    })();
+
   })();
   </script>
 </body>
