@@ -1,193 +1,459 @@
-/* Varnovya: AstraGuard - 100% Offline Universal Copyright-Free Audio Engine */
-window.AG_SFX = (() => {
-  let ctx = null;
-  let sfxOn = true;
-  let musicOn = true;
-  let voiceOn = true;
-  let musicTimer = null;
-  let musicStep = 0;
-  let currentZone = 'village';
-  let tempoScale = 1.0;
+/* ==========================================================================
+   VARNOVYA: ASTRAGUARD v2 — PROCEDURAL SOUND ENGINE + MP3 BEAT-SYNC (FFT)
+   Zero external audio files required; supports 15 world themes + custom MP3
+   ========================================================================== */
 
-  const ensureCtx = () => {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) ctx = new AC();
+(function (global) {
+  'use strict';
+
+  class AstraSoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.bgmGain = null;
+      this.sfxGain = null;
+      this.mediaDest = null;
+
+      this.muted = localStorage.getItem('astra_v2_muted') === '1';
+      this.currentTheme = 'village';
+      this.bgmTimer = null;
+      this.step = 0;
+      this.isPlayingBgm = false;
+
+      // Custom MP3 + FFT Beat-Sync state
+      this.customAudioEl = null;
+      this.customSource = null;
+      this.analyser = null;
+      this.freqData = null;
+      this.customTrackActive = false;
+      this.customTrackName = '';
+      this.lastBeatTime = 0;
+      this.avgBass = 0.25;
+      this.customObjectUrl = null;
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-    return ctx;
-  };
 
-  const unlock = () => { ensureCtx(); };
-  window.addEventListener('pointerdown', unlock, { passive: true });
-  window.addEventListener('keydown', unlock, { passive: true });
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx) return false;
+        this.ctx = new AudioCtx();
 
-  const tone = (freq, dur, type = 'sine', vol = 0.16, freqEnd = null, delay = 0) => {
-    if (!sfxOn) return;
-    const c = ensureCtx(); if (!c) return;
-    const t0 = c.currentTime + delay;
-    const osc = c.createOscillator();
-    const g = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(30, freq), t0);
-    if (freqEnd !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), t0 + dur);
-    g.gain.setValueAtTime(0.001, t0);
-    g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.02, dur * 0.25));
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    osc.connect(g); g.connect(c.destination);
-    osc.start(t0); osc.stop(t0 + dur + 0.02);
-  };
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.85;
+        this.masterGain.connect(this.ctx.destination);
 
-  const noise = (dur, vol = 0.16, filterFreq = 1200, delay = 0, band = 'bandpass') => {
-    if (!sfxOn) return;
-    const c = ensureCtx(); if (!c) return;
-    const t0 = c.currentTime + delay;
-    const len = Math.max(512, Math.floor(c.sampleRate * dur));
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-(i / len) * 2.5);
-    const src = c.createBufferSource(); src.buffer = buf;
-    const flt = c.createBiquadFilter(); flt.type = band; flt.frequency.setValueAtTime(filterFreq, t0);
-    const g = c.createGain();
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    src.connect(flt); flt.connect(g); g.connect(c.destination);
-    src.start(t0); src.stop(t0 + dur + 0.02);
-  };
+        // Optional MediaStream destination for 9:16 Auto-Reel Recorder
+        try {
+          if (typeof this.ctx.createMediaStreamDestination === 'function') {
+            this.mediaDest = this.ctx.createMediaStreamDestination();
+            this.masterGain.connect(this.mediaDest);
+          }
+        } catch (e) {
+          this.mediaDest = null;
+        }
 
-  const play = (name) => {
-    if (!sfxOn) return;
-    switch (name) {
-      case 'swipe':      tone(280, 0.08, 'triangle', 0.12, 520); break;
-      case 'jump':       tone(220, 0.16, 'sine', 0.16, 620); tone(330, 0.12, 'triangle', 0.08, 780, 0.03); break;
-      case 'slide':      noise(0.16, 0.12, 850, 0, 'lowpass'); tone(210, 0.14, 'sawtooth', 0.06, 95); break;
-      case 'coin':       tone(988, 0.07, 'sine', 0.13, 1318); tone(1318, 0.11, 'sine', 0.11, 1568, 0.05); break;
-      case 'diamond':    [880, 1174, 1568, 2093].forEach((f, i) => tone(f, 0.14, 'triangle', 0.12, f * 1.04, i * 0.045)); break;
-      case 'gem':        [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.22, 'sine', 0.15, f * 1.08, i * 0.06)); break;
-      case 'hit':        tone(140, 0.28, 'sawtooth', 0.24, 38); noise(0.24, 0.26, 420, 0, 'lowpass'); break;
-      case 'shield':     tone(320, 0.22, 'triangle', 0.16, 760); tone(640, 0.25, 'sine', 0.12, 980, 0.05); break;
-      case 'portal':     tone(180, 0.45, 'sine', 0.16, 880); tone(420, 0.45, 'triangle', 0.12, 1240, 0.08); noise(0.38, 0.1, 1600, 0.04); break;
-      case 'heroSwitch': tone(440, 0.12, 'triangle', 0.14, 880); tone(660, 0.16, 'sine', 0.13, 1320, 0.07); break;
-      case 'nearMiss':   tone(620, 0.1, 'sine', 0.11, 940); break;
-      case 'combo':      tone(587, 0.09, 'triangle', 0.12, 880); tone(880, 0.12, 'triangle', 0.12, 1175, 0.06); break;
-      case 'bossIntro':  tone(92, 0.75, 'sawtooth', 0.22, 46); tone(138, 0.7, 'square', 0.12, 68, 0.1); noise(0.55, 0.18, 300, 0, 'lowpass'); break;
-      case 'bossHit':    tone(190, 0.25, 'square', 0.2, 65); noise(0.2, 0.22, 900); break;
-      case 'overdrive':  [440, 554, 659, 880, 1108, 1318].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.11, f * 1.15, i * 0.06)); break;
+        this.bgmGain = this.ctx.createGain();
+        this.bgmGain.gain.value = 0.28;
+        this.bgmGain.connect(this.masterGain);
 
-      case 'roar':        tone(125, 0.55, 'sawtooth', 0.24, 52); tone(95, 0.5, 'square', 0.14, 42, 0.04); noise(0.45, 0.2, 380, 0, 'lowpass'); break;
-      case 'screech':     tone(1450, 0.42, 'sawtooth', 0.14, 2400); tone(1850, 0.38, 'square', 0.1, 920, 0.06); break;
-      case 'shellSpin':   tone(160, 0.4, 'sawtooth', 0.16, 680); noise(0.38, 0.15, 1400); break;
-      case 'shieldClang': tone(740, 0.32, 'triangle', 0.18, 520); tone(1180, 0.28, 'sine', 0.14, 880, 0.02); break;
-      case 'charmWave':   [659, 784, 987, 1318, 1568].forEach((f, i) => tone(f, 0.26, 'sine', 0.11, f * 1.03, i * 0.055)); break;
-      case 'swarmBlast':  noise(0.35, 0.2, 2200, 0, 'bandpass'); tone(260, 0.25, 'sawtooth', 0.15, 80, 0.08); break;
-      case 'wingBoost':   noise(0.3, 0.18, 900, 0, 'bandpass'); tone(260, 0.28, 'triangle', 0.15, 760); break;
-      case 'bladeDash':   noise(0.14, 0.2, 3200, 0, 'highpass'); tone(920, 0.14, 'sawtooth', 0.12, 260); break;
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = 0.72;
+        this.sfxGain.connect(this.masterGain);
+      }
 
-      case 'trishul': noise(0.32, 0.25, 2400, 0, 'bandpass'); tone(920, 0.28, 'sawtooth', 0.18, 140); tone(180, 0.35, 'square', 0.14, 55, 0.04); break;
-      case 'chakra':  [0, 0.09, 0.18, 0.27].forEach((d) => tone(680, 0.1, 'triangle', 0.14, 1180, d)); noise(0.36, 0.1, 2100); break;
-      case 'gada':    tone(115, 0.45, 'sawtooth', 0.26, 36); noise(0.38, 0.28, 280, 0, 'lowpass'); break;
-      case 'bansuri': [523, 587, 659, 784, 880, 784, 659].forEach((f, i) => tone(f, 0.18, 'sine', 0.13, f * 1.01, i * 0.085)); break;
-      case 'shankh':  tone(246, 0.85, 'sawtooth', 0.16, 262); tone(493, 0.8, 'triangle', 0.12, 520, 0.03); tone(740, 0.72, 'sine', 0.07, 770, 0.06); break;
-      case 'dhanush': tone(340, 0.1, 'triangle', 0.14, 160); noise(0.22, 0.16, 2600, 0.06); tone(720, 0.18, 'sine', 0.12, 1280, 0.08); break;
-      case 'bhala':   noise(0.22, 0.18, 1800); tone(620, 0.22, 'sawtooth', 0.16, 170); break;
-      case 'katar':   noise(0.1, 0.22, 3600, 0, 'highpass'); noise(0.1, 0.22, 3200, 0.1, 'highpass'); tone(1100, 0.12, 'triangle', 0.12, 420); break;
-      case 'vajra':   noise(0.45, 0.3, 1800, 0, 'bandpass'); tone(160, 0.45, 'sawtooth', 0.22, 42, 0.05); break;
-      case 'damru':   [0, 0.12, 0.24, 0.36].forEach((d, i) => tone(i % 2 === 0 ? 220 : 175, 0.09, 'triangle', 0.2, 95, d)); break;
-      default:        tone(440, 0.08, 'sine', 0.1);
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return true;
     }
-  };
 
-  const speak = (text, lang = 'en', clipId = null) => {
-    if (!voiceOn) return;
-    if (clipId) {
-      const a = new Audio(`./voices/${clipId}.mp3`);
-      a.volume = 0.85;
-      a.play().catch(() => {});
+    getMediaStreamDestination() {
+      this.init();
+      return this.mediaDest;
     }
-    if ('speechSynthesis' in window && text) {
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
-        u.rate = 1.15;
-        u.pitch = 1.0;
-        u.volume = 0.72;
-        window.speechSynthesis.speak(u);
-      } catch (_) {}
+
+    setMuted(flag) {
+      this.muted = !!flag;
+      localStorage.setItem('astra_v2_muted', this.muted ? '1' : '0');
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, this.ctx.currentTime, 0.03);
+      }
+      return this.muted;
     }
-  };
 
-  const ZONE_SCALES = {
-    village: [261.6, 293.7, 329.6, 392.0, 440.0, 392.0, 329.6, 293.7],
-    town:    [293.7, 349.2, 392.0, 440.0, 523.2, 440.0, 392.0, 349.2],
-    city:    [220.0, 261.6, 293.7, 329.6, 392.0, 329.6, 293.7, 261.6],
-    global:  [246.9, 293.7, 329.6, 370.0, 440.0, 370.0, 329.6, 293.7],
-    cyber:   [196.0, 233.1, 261.6, 293.7, 349.2, 293.7, 261.6, 233.1],
-    space:   [174.6, 207.7, 261.6, 311.1, 349.2, 311.1, 261.6, 207.7]
-  };
-
-  const musicTick = () => {
-    if (!musicOn) return;
-    const c = ensureCtx();
-    if (!c || c.state !== 'running') return;
-    const scale = ZONE_SCALES[currentZone] || ZONE_SCALES.city;
-    const note = scale[musicStep % scale.length];
-    const isKick = musicStep % 4 === 0;
-    const isSnare = musicStep % 4 === 2;
-    const t0 = c.currentTime;
-
-    if (isKick) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(currentZone === 'village' ? 145 : 118, t0);
-      o.frequency.exponentialRampToValueAtTime(42, t0 + 0.13);
-      g.gain.setValueAtTime(0.11, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
-      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + 0.15);
+    toggleMute() {
+      return this.setMuted(!this.muted);
     }
-    if (isSnare) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(currentZone === 'village' ? 240 : 190, t0);
-      o.frequency.exponentialRampToValueAtTime(95, t0 + 0.08);
-      g.gain.setValueAtTime(0.06, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
-      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + 0.1);
+
+    /* ---------------- WORLD PROCEDURAL BGM ---------------- */
+    getThemeSpec(theme) {
+      const specs = {
+        village:  { bpm: 118, scale: [220, 247, 277, 330, 370, 440], wave: 'triangle', bassWave: 'sine',     perc: 'dhol' },
+        town:     { bpm: 124, scale: [233, 262, 294, 349, 392, 466], wave: 'triangle', bassWave: 'triangle', perc: 'dhol' },
+        megacity: { bpm: 130, scale: [196, 233, 262, 294, 349, 392], wave: 'sawtooth', bassWave: 'sine',     perc: 'punch' },
+        global:   { bpm: 128, scale: [220, 262, 294, 330, 392, 440], wave: 'triangle', bassWave: 'sine',     perc: 'punch' },
+        dino:     { bpm: 112, scale: [130, 147, 165, 196, 220, 262], wave: 'sawtooth', bassWave: 'sawtooth', perc: 'tribal' },
+        stone:    { bpm: 114, scale: [147, 165, 196, 220, 262, 294], wave: 'triangle', bassWave: 'sine',     perc: 'tribal' },
+        king:     { bpm: 116, scale: [165, 185, 220, 247, 294, 330], wave: 'sawtooth', bassWave: 'triangle', perc: 'nagada' },
+        cartoon:  { bpm: 138, scale: [262, 294, 330, 392, 440, 523], wave: 'square',   bassWave: 'triangle', perc: 'bouncy' },
+        veggie:   { bpm: 132, scale: [294, 330, 370, 440, 494, 587], wave: 'sine',     bassWave: 'triangle', perc: 'bouncy' },
+        horror:   { bpm: 92,  scale: [138, 147, 175, 207, 220, 262], wave: 'sine',     bassWave: 'sine',     perc: 'eerie' },
+        robot:    { bpm: 126, scale: [147, 175, 196, 220, 262, 294], wave: 'square',   bassWave: 'sawtooth', perc: 'metal' },
+        cyber:    { bpm: 136, scale: [196, 233, 262, 311, 349, 392], wave: 'sawtooth', bassWave: 'sawtooth', perc: 'punch' },
+        ai:       { bpm: 134, scale: [220, 247, 294, 330, 392, 440], wave: 'sine',     bassWave: 'triangle', perc: 'digital' },
+        alien:    { bpm: 115, scale: [175, 196, 233, 277, 311, 349], wave: 'triangle', bassWave: 'sine',     perc: 'eerie' },
+        space:    { bpm: 122, scale: [165, 196, 247, 294, 330, 392], wave: 'sine',     bassWave: 'sine',     perc: 'cosmic' }
+      };
+      return specs[theme] || specs.village;
     }
-    if (musicStep % 2 === 0) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = currentZone === 'cyber' || currentZone === 'space' ? 'sawtooth' : 'triangle';
-      o.frequency.setValueAtTime(note, t0);
-      g.gain.setValueAtTime(0.038, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
-      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + 0.19);
+
+    setWorldTheme(theme) {
+      if (this.currentTheme === theme) return;
+      this.currentTheme = theme || 'village';
+      if (this.isPlayingBgm && !this.customTrackActive) {
+        this.startBgm(this.currentTheme);
+      }
     }
-    musicStep++;
-  };
 
-  const startMusic = (zone = 'village') => {
-    currentZone = zone;
-    stopMusic();
-    if (!musicOn) return;
-    const ms = Math.max(125, Math.round(210 / tempoScale));
-    musicTimer = setInterval(musicTick, ms);
-  };
+    startBgm(theme) {
+      if (!this.init()) return;
+      if (theme) this.currentTheme = theme;
+      this.stopBgm();
+      this.isPlayingBgm = true;
 
-  const setZoneMusic = (zone, speedFactor = 1.0) => {
-    currentZone = zone;
-    tempoScale = Math.max(0.95, Math.min(1.45, speedFactor));
-    if (musicTimer && musicOn) startMusic(zone);
-  };
+      if (this.customTrackActive && this.customAudioEl) {
+        this.customAudioEl.play().catch(() => {});
+        return;
+      }
 
-  const stopMusic = () => {
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-  };
+      const spec = this.getThemeSpec(this.currentTheme);
+      const stepMs = (60 / spec.bpm / 2) * 1000;
+      this.step = 0;
 
-  return {
-    play,
-    speak,
-    startMusic,
-    setZoneMusic,
-    stopMusic,
-    unlock,
-    setSfx: (v) => { sfxOn = !!v; },
-    setMusic: (v) => { musicOn = !!v; if (!musicOn) stopMusic(); else startMusic(currentZone); },
-    setVoice: (v) => { voiceOn = !!v; },
-    getState: () => ({ sfxOn, musicOn, voiceOn })
-  };
-})();
+      this.bgmTimer = setInterval(() => {
+        if (!this.ctx || this.muted || this.customTrackActive) return;
+        this._playBgmStep(spec, this.step++);
+      }, stepMs);
+    }
+
+    stopBgm() {
+      this.isPlayingBgm = false;
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      if (this.customAudioEl && !this.customAudioEl.paused) {
+        this.customAudioEl.pause();
+      }
+    }
+
+    _playBgmStep(spec, step) {
+      const t = this.ctx.currentTime;
+      const beat = step % 8;
+
+      // Kick / Drum pulse
+      if (beat === 0 || beat === 4 || (spec.perc === 'nagada' && beat === 6) || (spec.perc === 'tribal' && beat === 3)) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = spec.perc === 'metal' ? 'square' : 'sine';
+        const baseFreq = spec.perc === 'tribal' || spec.perc === 'nagada' ? 105 : 135;
+        osc.frequency.setValueAtTime(baseFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(38, t + 0.14);
+        g.gain.setValueAtTime(spec.perc === 'eerie' ? 0.18 : 0.42, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(g);
+        g.connect(this.bgmGain);
+        osc.start(t);
+        osc.stop(t + 0.17);
+      }
+
+      // Snare / Metallic / Dholak accent
+      if (beat === 2 || beat === 6) {
+        this._playNoiseBurst(0.055, spec.perc === 'metal' ? 2400 : 1200, 0.16, this.bgmGain);
+      }
+
+      // Melody / Bassline note
+      if (beat % 2 === 0 || spec.perc === 'bouncy' || spec.perc === 'digital') {
+        const note = spec.scale[(step * 3 + beat) % spec.scale.length];
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+
+        osc.type = beat === 0 ? spec.bassWave : spec.wave;
+        osc.frequency.setValueAtTime(beat === 0 ? note * 0.5 : note, t);
+
+        filter.type = 'lowpass';
+        filter.frequency.value = spec.perc === 'eerie' ? 750 : 1850;
+
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.bgmGain);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      }
+    }
+
+    /* ---------------- LOCAL MP3 + FFT BEAT-SYNC ---------------- */
+    loadCustomMP3(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) return reject(new Error('No audio file'));
+        if (!this.init()) return reject(new Error('Web Audio unavailable'));
+
+        try {
+          if (this.customObjectUrl) {
+            URL.revokeObjectURL(this.customObjectUrl);
+          }
+          this.customObjectUrl = URL.createObjectURL(file);
+
+          if (!this.customAudioEl) {
+            this.customAudioEl = new Audio();
+            this.customAudioEl.crossOrigin = 'anonymous';
+            this.customAudioEl.loop = true;
+
+            this.customSource = this.ctx.createMediaElementSource(this.customAudioEl);
+            this.analyser = this.ctx.createAnalyser();
+            this.analyser.fftSize = 256;
+            this.analyser.smoothingTimeConstant = 0.78;
+            this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+            this.customSource.connect(this.analyser);
+            this.analyser.connect(this.masterGain);
+          }
+
+          this.customAudioEl.src = this.customObjectUrl;
+          this.customTrackName = file.name.replace(/\.[^/.]+$/, '').slice(0, 28);
+          this.customTrackActive = true;
+
+          // Pause procedural timer so only user's MP3 plays
+          if (this.bgmTimer) {
+            clearInterval(this.bgmTimer);
+            this.bgmTimer = null;
+          }
+
+          this.customAudioEl.play()
+            .then(() => resolve({ name: this.customTrackName }))
+            .catch(() => resolve({ name: this.customTrackName, needsTap: true }));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    stopCustomMP3() {
+      this.customTrackActive = false;
+      this.customTrackName = '';
+      if (this.customAudioEl) {
+        this.customAudioEl.pause();
+        this.customAudioEl.currentTime = 0;
+      }
+      if (this.isPlayingBgm) {
+        this.startBgm(this.currentTheme);
+      }
+    }
+
+    getBeatData() {
+      // Returns normalized bass/mid/high/energy + beat trigger for visual & track sync
+      if (!this.customTrackActive || !this.analyser || !this.freqData) {
+        // Synthetic subtle pulse when running procedural BGM
+        const phase = (performance.now() * 0.0042) % 1;
+        const syntheticPulse = Math.max(0, 1 - phase * 3.5);
+        return { active: false, energy: syntheticPulse * 0.35, bass: syntheticPulse * 0.4, mid: 0.2, high: 0.15, isBeat: false };
+      }
+
+      this.analyser.getByteFrequencyData(this.freqData);
+      let bassSum = 0;
+      let midSum = 0;
+      let highSum = 0;
+
+      for (let i = 0; i < 10; i++) bassSum += this.freqData[i];
+      for (let i = 10; i < 36; i++) midSum += this.freqData[i];
+      for (let i = 36; i < 80; i++) highSum += this.freqData[i];
+
+      const bass = bassSum / (10 * 255);
+      const mid = midSum / (26 * 255);
+      const high = highSum / (44 * 255);
+      const energy = bass * 0.55 + mid * 0.3 + high * 0.15;
+
+      this.avgBass = this.avgBass * 0.92 + bass * 0.08;
+      const now = performance.now();
+      let isBeat = false;
+      if (bass > Math.max(0.32, this.avgBass * 1.28) && now - this.lastBeatTime > 240) {
+        isBeat = true;
+        this.lastBeatTime = now;
+      }
+
+      return { active: true, energy, bass, mid, high, isBeat };
+    }
+
+    /* ---------------- CRISP GAMEPLAY & VILLAIN SFX ---------------- */
+    _playTone(freqStart, freqEnd, duration, wave, volume, delay = 0) {
+      if (!this.init() || this.muted) return;
+      const t = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = wave || 'sine';
+      osc.frequency.setValueAtTime(Math.max(20, freqStart), t);
+      if (freqEnd && freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+      }
+      g.gain.setValueAtTime(volume || 0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + duration + 0.02);
+    }
+
+    _playNoiseBurst(duration, filterFreq, volume, targetNode) {
+      if (!this.ctx || this.muted) return;
+      const sampleCount = Math.floor(this.ctx.sampleRate * duration);
+      const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = filterFreq || 1200;
+
+      const g = this.ctx.createGain();
+      g.gain.value = volume || 0.25;
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(targetNode || this.sfxGain);
+      src.start();
+    }
+
+    playSwipe() {
+      this._playTone(290, 480, 0.08, 'triangle', 0.22);
+    }
+
+    playJump() {
+      this._playTone(220, 560, 0.16, 'sine', 0.32);
+    }
+
+    playSlide() {
+      if (!this.init() || this.muted) return;
+      this._playTone(260, 110, 0.15, 'triangle', 0.24);
+      this._playNoiseBurst(0.14, 700, 0.2);
+    }
+
+    playCoin(combo) {
+      const boost = Math.min(12, combo || 0) * 35;
+      this._playTone(760 + boost, 1140 + boost, 0.09, 'sine', 0.24);
+    }
+
+    playPower() {
+      this._playTone(260, 880, 0.28, 'sawtooth', 0.3);
+      this._playTone(520, 1040, 0.32, 'triangle', 0.24, 0.08);
+    }
+
+    playPortal() {
+      this._playTone(180, 920, 0.45, 'sine', 0.34);
+      this._playTone(360, 1280, 0.5, 'triangle', 0.26, 0.1);
+      if (this.ctx && !this.muted) this._playNoiseBurst(0.35, 1600, 0.18);
+    }
+
+    // 1-Second Telegraph Warning Cue before ANY world villain attacks
+    playTelegraph(attackType) {
+      if (!this.init() || this.muted) return;
+      if (attackType === 'chase_roar' || attackType === 'leap_ambush') {
+        // Low dino growl warning
+        this._playTone(130, 68, 0.34, 'sawtooth', 0.34);
+        this._playNoiseBurst(0.26, 380, 0.24);
+      } else if (attackType === 'fog_jumpscare' || attackType === 'ground_grab') {
+        // Eerie ghost shimmer warning
+        this._playTone(620, 410, 0.32, 'sine', 0.26);
+        this._playTone(640, 395, 0.32, 'triangle', 0.18, 0.04);
+      } else if (attackType === 'boxing_punch' || attackType === 'anvil_drop') {
+        // Cartoon boing whistle warning
+        this._playTone(340, 840, 0.22, 'square', 0.22);
+      } else {
+        // Crisp tactical double-beep telegraph
+        this._playTone(720, 720, 0.07, 'triangle', 0.28, 0);
+        this._playTone(960, 960, 0.09, 'triangle', 0.32, 0.11);
+      }
+    }
+
+    // Impact / Execution SFX per world villain theme
+    playVillainAttack(theme) {
+      if (!this.init() || this.muted) return;
+      switch (theme) {
+        case 'dino':
+          this._playTone(165, 52, 0.42, 'sawtooth', 0.42);
+          this._playNoiseBurst(0.32, 420, 0.28);
+          break;
+        case 'king':
+        case 'stone':
+          this._playTone(420, 120, 0.2, 'triangle', 0.32);
+          this._playNoiseBurst(0.18, 1500, 0.26);
+          break;
+        case 'cartoon':
+        case 'veggie':
+          this._playTone(220, 680, 0.14, 'square', 0.28);
+          this._playTone(680, 240, 0.16, 'square', 0.24, 0.12);
+          break;
+        case 'horror':
+          this._playTone(540, 190, 0.4, 'sine', 0.34);
+          this._playNoiseBurst(0.3, 900, 0.22);
+          break;
+        case 'cyber':
+        case 'ai':
+          this._playTone(980, 210, 0.22, 'sawtooth', 0.32);
+          break;
+        case 'robot':
+          this._playTone(150, 48, 0.28, 'square', 0.38);
+          this._playNoiseBurst(0.22, 2200, 0.3);
+          break;
+        default:
+          this._playTone(320, 95, 0.22, 'sawtooth', 0.32);
+          this._playNoiseBurst(0.16, 1000, 0.24);
+      }
+    }
+
+    playCloseCall() {
+      // Micro slow-mo bass whoosh
+      this._playTone(240, 75, 0.34, 'sine', 0.42);
+      this._playTone(480, 190, 0.24, 'triangle', 0.18, 0.04);
+    }
+
+    playSmash() {
+      if (!this.init() || this.muted) return;
+      this._playTone(175, 42, 0.26, 'sawtooth', 0.44);
+      this._playNoiseBurst(0.24, 950, 0.38);
+    }
+
+    playRewind() {
+      // Time-rewind reverse sweep
+      this._playTone(160, 720, 0.18, 'triangle', 0.32, 0);
+      this._playTone(240, 980, 0.2, 'sine', 0.28, 0.14);
+      this._playTone(380, 1240, 0.22, 'triangle', 0.26, 0.28);
+    }
+
+    playBossEntrance() {
+      this._playTone(98, 52, 0.75, 'sawtooth', 0.46);
+      this._playTone(147, 74, 0.75, 'square', 0.24, 0.05);
+      if (this.ctx && !this.muted) this._playNoiseBurst(0.5, 450, 0.3);
+    }
+
+    playBossHit() {
+      this._playTone(420, 120, 0.22, 'sawtooth', 0.4);
+      this._playTone(840, 1260, 0.18, 'triangle', 0.3, 0.05);
+    }
+
+    playGameOver() {
+      this._playTone(330, 240, 0.22, 'sawtooth', 0.32, 0);
+      this._playTone(240, 165, 0.26, 'sawtooth', 0.32, 0.18);
+      this._playTone(165, 85, 0.42, 'triangle', 0.36, 0.38);
+    }
+  }
+
+  global.AstraSound = new AstraSoundEngine();
+})(window);
