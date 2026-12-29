@@ -1981,7 +1981,627 @@
     })();
   };
     if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',startApp,{once:true});}else{startApp();}
-  })();
+     /* === INTRAEDIT v11 PRO UPGRADE: MULTI-ROW STACKED LAYERS + PIXELLAB LAYERS + INSHOT DURATION + SWITCH + FREEZE + AUTO-KEYFRAME + VIRAL SFX === */
+    (() => {
+      const initV11 = () => {
+        if (window.__ieV11Ready) return;
+        window.__ieV11Ready = true;
+
+        const css11 = document.createElement('style');
+        css11.textContent =
+          '.timeline-shell{height:248px!important}' +
+          '.track-icons{overflow:hidden!important}' +
+          '.lane-overlay{min-height:38px;height:auto!important}' +
+          '.lane-text{min-height:30px;height:auto!important}' +
+          '.lane-sticker{min-height:30px;height:auto!important}' +
+          '.tl-block.ie-rowblk{top:auto!important;bottom:auto!important;height:30px!important}' +
+          '.tl-block.ie-smblk{top:auto!important;bottom:auto!important;height:24px!important}' +
+          '.tl-block.selected .trim-handle{width:17px!important;background:#FFF!important}' +
+          '.tl-block.selected .trim-handle.right::before{content:"›";position:absolute;font-size:14px;font-weight:900;color:#0F172A;line-height:1}' +
+          '.tl-block.selected .trim-handle.right::after{display:none}' +
+          '.tl-block.ie-vdrag{box-shadow:0 0 0 2.5px #38BDF8,0 6px 18px rgba(0,0,0,.85)!important;z-index:30!important;opacity:.95}' +
+          '.ie-inshot-pop{position:fixed;z-index:130;background:#FFF;color:#0F172A;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.65);padding:5px;min-width:178px;display:none;flex-direction:column;gap:4px}' +
+          '.ie-inshot-pop.show{display:flex}' +
+          '.ie-inshot-btn{height:38px;padding:0 12px;border:none;border-radius:8px;background:#F8FAFC;color:#0F172A;font:800 12.5px/1 inherit;display:flex;align-items:center;justify-content:space-between;cursor:pointer;letter-spacing:.3px}' +
+          '.ie-inshot-btn:active{background:#E2E8F0}' +
+          '.ie-inshot-btn span.ic{font-size:15px;font-weight:900;color:#0F172A}' +
+          '.ie-dur-tip{position:fixed;z-index:135;background:#0F172A;color:#FACC15;border:1px solid #38BDF8;padding:4px 9px;border-radius:8px;font:800 11px/1 monospace;pointer-events:none;display:none;transform:translate(-50%,-135%)}' +
+          '.ie-clip-box{position:absolute;transform:translate(-50%,-50%);border:1.5px dashed #38BDF8;pointer-events:none;z-index:9;border-radius:4px}' +
+          '.ie-clip-box .ie-hdl{pointer-events:auto}' +
+          '.ie-hdl{position:absolute;width:24px;height:24px;border-radius:50%;border:2px solid #FFF;color:#FFF;font-size:12px;font-weight:900;display:grid;place-items:center;touch-action:none;z-index:24;box-shadow:0 2px 7px rgba(0,0,0,.8)}' +
+          '.ie-hdl.del{left:-12px;top:-12px;background:#DC2626;cursor:pointer}' +
+          '.ie-hdl.edt{right:-12px;top:-12px;background:#1E293B;cursor:pointer}' +
+          '.ie-hdl.flp{left:-12px;bottom:-12px;background:#334155;cursor:pointer}' +
+          '.ie-hdl.rsz{right:-12px;bottom:-12px;background:#F8FAFC;color:#0F172A;cursor:nwse-resize}' +
+          '.ie-ly-list{display:flex;flex-direction:column;gap:6px;max-height:56dvh;overflow-y:auto;padding-right:2px}' +
+          '.ie-ly-row{display:flex;align-items:center;gap:6px;background:#1B2436;border:1.5px solid #28344A;border-radius:10px;padding:7px 8px;touch-action:pan-y}' +
+          '.ie-ly-row.sel{border-color:#38BDF8;background:#1E2D45}' +
+          '.ie-ly-row.dragging{opacity:.85;border-color:#FACC15;background:#26344B}' +
+          '.ie-ly-grip{width:24px;height:30px;display:grid;place-items:center;color:#94A3B8;font-size:15px;cursor:grab;touch-action:none;flex-shrink:0}' +
+          '.ie-ly-badge{font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:5px;flex-shrink:0}' +
+          '.ie-ly-name{flex:1;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+          '.ie-ly-ic{width:28px;height:28px;border-radius:7px;border:1px solid #334155;background:#0F172A;color:#F8FAFC;font-size:12px;display:grid;place-items:center;cursor:pointer;flex-shrink:0}' +
+          '.ie-ly-ic.on{background:#2563EB;border-color:#38BDF8}';
+        document.head.appendChild(css11);
+
+        const trIconsEl = document.querySelector('.track-icons');
+        if (trIconsEl) timelineScroll.addEventListener('scroll', () => { trIconsEl.scrollTop = timelineScroll.scrollTop; });
+
+        const popEl = document.createElement('div');
+        popEl.className = 'ie-inshot-pop'; popEl.id = 'ieInshotPop'; document.body.appendChild(popEl);
+        const tipEl = document.createElement('div');
+        tipEl.className = 'ie-dur-tip'; tipEl.id = 'ieDurTip'; document.body.appendChild(tipEl);
+
+        const hideInshotPop = () => popEl.classList.remove('show');
+        document.addEventListener('pointerdown', e => {
+          if (!e.target.closest('#ieInshotPop') && !e.target.classList.contains('trim-handle')) hideInshotPop();
+        });
+
+        function showInshotDurationPop(anchorEl, track, obj) {
+          const rect = anchorEl.getBoundingClientRect();
+          const totalDur = Math.max(getTotalDuration(), (obj.start || 0) + (obj.duration || 3));
+          const sched = getClipSchedule();
+          const hitClip = sched.find(e => (obj.start || 0) >= e.start - 0.05 && (obj.start || 0) < e.end) || sched.find(e => state.currentTime >= e.start && state.currentTime < e.end) || sched[0];
+          const media = obj.mediaId ? mediaPool.get(obj.mediaId) : null;
+          const maxMediaDur = (obj.type === 'video' || track === 'audio') && media ? Math.max(0.5, (media.duration - (obj.sourceStart || 0)) / (obj.speed || 1)) : MAX_TIMELINE_SEC;
+
+          popEl.innerHTML =
+            '<button class="ie-inshot-btn" id="iePopVidEnd"><span>VIDEO END</span><span class="ic">»|</span></button>' +
+            '<button class="ie-inshot-btn" id="iePopClipEnd"><span>CLIP END</span><span class="ic">›|</span></button>' +
+            '<button class="ie-inshot-btn" id="iePopPlayhead"><span>TO PLAYHEAD</span><span class="ic">|←</span></button>';
+          popEl.classList.add('show');
+          const pw = popEl.offsetWidth || 184, ph = popEl.offsetHeight || 130;
+          popEl.style.left = Math.max(10, Math.min(window.innerWidth - pw - 10, rect.right - pw)) + 'px';
+          popEl.style.top = Math.max(52, rect.top - ph - 10) + 'px';
+
+          const setDur = (targetEnd, label) => {
+            const desired = Math.max(0.3, targetEnd - (obj.start || 0));
+            const finalDur = Math.min(MAX_TIMELINE_SEC, maxMediaDur, desired);
+            obj.duration = Number(finalDur.toFixed(2));
+            if (track === 'overlay' && obj.type === 'video') obj.sourceEnd = Math.min(media?.duration || finalDur, (obj.sourceStart || 0) + finalDur * (obj.speed || 1));
+            hideInshotPop(); pushUndo(); renderTimeline(); syncMonitor(true);
+            showToast(label + ' (' + obj.duration.toFixed(1) + 's)');
+          };
+          $('iePopVidEnd').onclick = () => totalDur <= (obj.start || 0) + 0.1 ? (showToast('Already at Video End'), hideInshotPop()) : setDur(totalDur, 'Extended to Video End');
+          $('iePopClipEnd').onclick = () => !hitClip ? (showToast('No main clip found'), hideInshotPop()) : setDur(hitClip.end > (obj.start || 0) + 0.2 ? hitClip.end : totalDur, 'Extended to Clip End');
+          $('iePopPlayhead').onclick = () => {
+            if (state.currentTime > (obj.start || 0) + 0.25) setDur(state.currentTime, 'Trimmed to Playhead');
+            else { obj.start = Number(Math.max(0, state.currentTime).toFixed(2)); hideInshotPop(); pushUndo(); renderTimeline(); syncMonitor(true); showToast('Moved start to Playhead'); }
+          };
+        }
+
+        // 1. EXTRA VIRAL OFFLINE SFX
+        const extraSfx = [
+          {id:'shock_sting',name:'⚡ Shocking',dur:1.05},{id:'vine_boom',name:'💥 Vine Boom',dur:0.95},
+          {id:'swoosh_heavy',name:'💨 Heavy Bhoosh',dur:0.55},{id:'clap_crowd',name:'👏 Clapping',dur:1.5},
+          {id:'laugh_ha',name:'😂 Laugh Ha-Ha',dur:1.25},{id:'wah_fail',name:'🎺 Fail Wah-Wah',dur:1.35},
+          {id:'horror_screech',name:'😱 Horror Shock',dur:1.15},{id:'drum_roll',name:'🥁 Drum Roll',dur:1.3},
+          {id:'magic_chime',name:'✨ Magic Spark',dur:0.9},{id:'dj_scratch',name:'💿 DJ Scratch',dur:0.45}
+        ];
+        extraSfx.forEach(s => { if (!BUILTIN_SFX.some(x => x.id === s.id)) BUILTIN_SFX.unshift(s); });
+
+        const _oldGenSfx = generateSfxWavBlob;
+        generateSfxWavBlob = function(id, dur) {
+          if (!extraSfx.some(x => x.id === id)) return _oldGenSfx(id, dur);
+          const sr = 22050, len = Math.max(2048, Math.floor(sr * dur)), smp = new Float32Array(len);
+          let lp = 0, lp2 = 0;
+          const claps = [];
+          if (id === 'clap_crowd') for (let k = 0; k < 28; k++) claps.push({ t: (k / 28) * (dur * 0.86) + Math.random() * 0.04, amp: 0.45 + Math.random() * 0.55 });
+          for (let i = 0; i < len; i++) {
+            const t = i / sr, p = i / len, n = Math.random() * 2 - 1;
+            let v = 0;
+            if (id === 'shock_sting') {
+              const h1 = t < 0.22 ? Math.sin(Math.min(1, t * 40)) * Math.exp(-t * 9) : 0;
+              const h2 = (t >= 0.22 && t < 0.44) ? Math.sin(Math.min(1, (t - 0.22) * 40)) * Math.exp(-(t - 0.22) * 9) : 0;
+              const h3 = t >= 0.44 ? Math.exp(-(t - 0.44) * 2.8) : 0;
+              const f = t < 0.22 ? 196 : t < 0.44 ? 185 : 130.8;
+              const ch = Math.sin(2*Math.PI*f*t) + 0.65*Math.sin(2*Math.PI*f*1.189*t) + 0.5*Math.sin(2*Math.PI*f*1.498*t) + 0.4*Math.sin(Math.PI*f*t);
+              v = Math.tanh(ch * 1.3) * (h1 + h2 + h3) * 0.72;
+            } else if (id === 'vine_boom') {
+              v = Math.tanh((Math.sin(2*Math.PI*(95*Math.exp(-t*6.5)+34)*t)*Math.exp(-t*3.1)*1.6 + n*Math.exp(-t*48)*0.65) * 1.4) * 0.92;
+            } else if (id === 'swoosh_heavy') {
+              const env = Math.pow(Math.sin(p * Math.PI), 1.3), cut = 0.03 + 0.28 * Math.sin(p * Math.PI);
+              lp += cut * (n - lp); lp2 += cut * (lp - lp2);
+              v = Math.tanh((lp2 * 2.4 + Math.sin(2*Math.PI*(90 + 260*Math.sin(p*Math.PI))*t)*0.35) * env * 1.5) * 0.88;
+            } else if (id === 'clap_crowd') {
+              let sum = 0;
+              for (let k = 0; k < claps.length; k++) {
+                const dt = t - claps[k].t;
+                if (dt >= 0 && dt < 0.085) sum += n * Math.exp(-dt * 42) * (1 + 0.4 * Math.sin(2200 * Math.PI * dt)) * claps[k].amp;
+              }
+              lp += 0.35 * (sum - lp);
+              v = Math.tanh((sum - lp * 0.4) * 0.85) * Math.min(1, (1 - p) * 4);
+            } else if (id === 'laugh_ha') {
+              const burst = Math.floor(t / 0.22), bt = t - burst * 0.22;
+              const bEnv = (burst < 5 && bt < 0.16) ? Math.sin((bt / 0.16) * Math.PI) * Math.exp(-bt * 4) : 0;
+              const pitch = Math.max(180, 340 - burst * 26) * (1 - bt * 0.7);
+              v = Math.tanh((Math.sin(2*Math.PI*pitch*t)*0.6 + Math.sin(4*Math.PI*pitch*t)*0.35 + Math.sin(6*Math.PI*pitch*t)*0.2 + n*0.12) * 1.4) * bEnv * 0.8;
+            } else if (id === 'wah_fail') {
+              const notes = [[0,0.28,311.1],[0.28,0.56,293.7],[0.56,0.84,277.2],[0.84,1.35,261.6]];
+              let f = 0, env = 0;
+              for (let k = 0; k < notes.length; k++) {
+                if (t >= notes[k][0] && t < notes[k][1]) {
+                  const lt = t - notes[k][0], nd = notes[k][1] - notes[k][0];
+                  f = notes[k][2] * (k === 3 ? (1 - 0.06*(lt/nd) + 0.015*Math.sin(14*Math.PI*lt)) : 1);
+                  env = Math.sin(Math.min(1, lt * 22) * Math.PI / 2) * (1 - 0.35 * (lt / nd)); break;
+                }
+              }
+              v = Math.tanh((Math.sin(2*Math.PI*f*t) + 0.55*Math.sin(4*Math.PI*f*t) + 0.3*Math.sin(6*Math.PI*f*t)) * 1.2) * env * 0.62;
+            } else if (id === 'horror_screech') {
+              const env = Math.sin(Math.min(1, p * 12) * Math.PI / 2) * Math.exp(-t * 2.2);
+              const f1 = 780 + 180 * p + 18 * Math.sin(28 * Math.PI * t);
+              v = Math.tanh((Math.sin(2*Math.PI*f1*t)*0.55 + Math.sin(2*Math.PI*f1*1.06*t)*0.55 + Math.sin(110*Math.PI*t)*0.6 + n*0.15) * 1.4) * env * 0.8;
+            } else if (id === 'drum_roll') {
+              if (p < 0.82) {
+                const hit = Math.exp(-((t * (12 + p * 16)) % 1) * 18) * (0.45 + p * 0.55);
+                v = (n * 0.7 + Math.sin(380 * Math.PI * t) * 0.35) * hit * 0.8;
+              } else v = (n * 0.85 + Math.sin(220 * Math.PI * t) * 0.5) * Math.exp(-((p - 0.82) / 0.18) * 5) * 0.9;
+            } else if (id === 'magic_chime') {
+              const fs = [523.2, 659.3, 784.0, 1046.5, 1318.5, 1568.0];
+              for (let k = 0; k < fs.length; k++) { const dt = t - k * 0.08; if (dt >= 0) v += Math.sin(2*Math.PI*fs[k]*dt) * Math.exp(-dt * 4.5) * 0.32; }
+            } else if (id === 'dj_scratch') {
+              const f = 320 + 620 * Math.abs(Math.sin(9 * Math.PI * t));
+              v = (Math.sin(2 * Math.PI * f * t) * 0.65 + n * 0.35) * Math.sin(p * Math.PI) * 0.78;
+            }
+            smp[i] = Math.max(-1, Math.min(1, v));
+          }
+          const buf = new ArrayBuffer(44 + len * 2), dv = new DataView(buf);
+          const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+          ws(0,'RIFF'); dv.setUint32(4, 36 + len * 2, true); ws(8,'WAVE'); ws(12,'fmt ');
+          dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+          dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true);
+          dv.setUint16(34, 16, true); ws(36,'data'); dv.setUint32(40, len * 2, true);
+          for (let i = 0; i < len; i++) dv.setInt16(44 + i * 2, smp[i] * 0x7FFF, true);
+          return new Blob([buf], { type: 'audio/wav' });
+        };
+
+        // 2. SWITCH TRACK (Main Clip <-> Overlay)
+        function switchSelectedTrack() {
+          if (!state.selected) { showToast('Select a Main Clip or Overlay first'); return; }
+          const { track, id } = state.selected;
+          const cp = o => o ? JSON.parse(JSON.stringify(o)) : null;
+          if (track === 'overlay') {
+            const idx = state.overlays.findIndex(x => x.id === id); if (idx < 0) return;
+            const ov = state.overlays[idx], media = mediaPool.get(ov.mediaId), dur = Math.max(0.4, ov.duration || 4), ss = ov.sourceStart || 0;
+            const se = ov.type === 'video' ? Math.min(media?.duration || (ss + dur), ss + dur * (ov.speed || 1)) : dur;
+            const clip = createClipObj(ov.mediaId, ov.type, ov.name, ss, Math.max(ss + 0.3, se));
+            Object.assign(clip, { speed: ov.speed||1, speedCurve: ov.speedCurve||null, volume: ov.volume??1, filter: ov.filter||'none', fx: ov.fx||'none', fxIntensity: ov.fxIntensity??100, fxSpeed: ov.fxSpeed??100, animation: ov.animation||'none', animSpeed: ov.animSpeed||1, adjust: cp(ov.adjust)||defaultAdjust(), mask: cp(ov.mask)||defaultMask(), chroma: cp(ov.chroma)||defaultChroma(), style: cp(ov.style)||defaultStyle(), crop: cp(ov.crop)||defaultCrop(), eraserMaskUrl: ov.eraserMaskUrl||null, eraserMaskImg: ov.eraserMaskImg||null, rotate: ov.rotate||0, flipX: !!ov.flipX, flipY: !!ov.flipY, keyframes: cp(ov.keyframes)||[] });
+            state.overlays.splice(idx, 1); state.clips.push(clip);
+            selectItem('clip', clip.id); pushUndo(); renderTimeline(); syncMonitor(true); showToast('Moved to Main Track ⬇');
+          } else if (track === 'clip') {
+            const entry = getClipSchedule().find(e => e.clip.id === id), idx = state.clips.findIndex(x => x.id === id); if (idx < 0) return;
+            const c = state.clips[idx], dur = entry ? entry.dur : Math.max(0.5, c.sourceEnd - c.sourceStart);
+            const ov = createOverlayObj(c.mediaId, c.type, c.name, dur);
+            Object.assign(ov, { start: entry ? Number(entry.start.toFixed(2)) : state.currentTime, sourceStart: c.sourceStart||0, sourceEnd: c.sourceEnd||dur, duration: Number(dur.toFixed(2)), speed: c.speed||1, speedCurve: c.speedCurve||null, volume: c.volume??0.9, filter: c.filter||'none', fx: c.fx||'none', fxIntensity: c.fxIntensity??100, fxSpeed: c.fxSpeed??100, animation: c.animation||'none', animSpeed: c.animSpeed||1, adjust: cp(c.adjust)||defaultAdjust(), mask: cp(c.mask)||defaultMask(), chroma: cp(c.chroma)||defaultChroma(), style: cp(c.style)||defaultStyle(), crop: cp(c.crop)||defaultCrop(), eraserMaskUrl: c.eraserMaskUrl||null, eraserMaskImg: c.eraserMaskImg||null, x: c.x??50, y: c.y??50, scale: Math.min(1.2, Math.max(0.35, (c.zoom||1)*0.65)), rotate: c.rotate||0, flipX: !!c.flipX, flipY: !!c.flipY, keyframes: cp(c.keyframes)||[] });
+            state.clips.splice(idx, 1); state.overlays.push(ov);
+            selectItem('overlay', ov.id); pushUndo(); renderTimeline(); syncMonitor(true); showToast('Switched to Overlay Track ⬆');
+          } else showToast('Switch works on Main Clips & Overlays');
+        }
+
+        // 3. PIXELLAB-STYLE LAYER MANAGER MODAL
+        function openLayersModal() {
+          const mkRow = (tr, item, idx, badge, col, canSw) => {
+            const isSel = state.selected?.track === tr && state.selected?.id === item.id;
+            const title = tr === 'text' ? (item.text || 'Text') : (item.name || badge);
+            return `<div class="ie-ly-row ${isSel?'sel':''}" data-lt="${tr}" data-lid="${item.id}">` +
+              (tr !== 'clip' ? '<div class="ie-ly-grip">⠿</div>' : '') +
+              `<span class="ie-ly-badge" style="background:${col};color:#FFF;">${badge}</span>` +
+              `<span class="ie-ly-name">${title}</span>` +
+              (tr !== 'clip' ? '<button class="ie-ly-ic" data-act="up">▲</button><button class="ie-ly-ic" data-act="dn">▼</button>' : '') +
+              (canSw ? '<button class="ie-ly-ic" data-act="sw" title="Switch Main/Overlay">⇅</button>' : '') +
+              `<button class="ie-ly-ic ${item.locked?'on':''}" data-act="lk">${item.locked?'🔒':'🔓'}</button>` +
+              (tr !== 'clip' ? `<button class="ie-ly-ic ${item.hidden?'on':''}" data-act="hd">${item.hidden?'🙈':'👁'}</button>` : '') +
+              '</div>';
+          };
+          const rows =
+            [...state.texts].reverse().map((x, i) => mkRow('text', x, state.texts.length - 1 - i, 'TEXT', '#D97706', false)).join('') +
+            [...state.stickers].reverse().map((x, i) => mkRow('sticker', x, state.stickers.length - 1 - i, 'PNG', '#7C3AED', false)).join('') +
+            [...state.overlays].reverse().map((x, i) => mkRow('overlay', x, state.overlays.length - 1 - i, 'OV ' + (state.overlays.length - i), '#0284C7', true)).join('') +
+            state.clips.map((x, i) => mkRow('clip', x, i, 'MAIN ' + (i + 1), '#EF4444', true)).join('');
+
+          openModal(`<div class="drawer-head" style="margin-bottom:8px;"><strong>📚 Layers (PixelLab Style)</strong><button class="icon-btn" id="mClose_ly">✕</button></div><div style="font-size:11px;color:var(--sub);margin-bottom:8px;">Drag <strong>⠿</strong> or tap <strong>▲ / ▼</strong> to stack layers. Tap <strong>⇅</strong> to Switch Main ↔ Overlay.</div><div class="ie-ly-list" id="ieLyList">${rows || '<div style="text-align:center;color:var(--sub);font-size:12px;padding:14px;">No layers yet.</div>'}</div>`);
+          const listEl = $('ieLyList'), arrOf = tr => ({ overlay: state.overlays, text: state.texts, sticker: state.stickers, clip: state.clips }[tr]);
+          listEl.querySelectorAll('.ie-ly-row').forEach(row => {
+            const tr = row.dataset.lt, id = row.dataset.lid, arr = arrOf(tr);
+            row.onclick = e => { if (e.target.closest('button,.ie-ly-grip')) return; selectItem(tr, id); closeModal(); };
+            row.querySelectorAll('[data-act]').forEach(btn => {
+              btn.onclick = e => {
+                e.stopPropagation();
+                const act = btn.dataset.act, idx = arr.findIndex(x => x.id === id); if (idx < 0) return;
+                if (act === 'up' && idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                else if (act === 'dn' && idx > 0) [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]];
+                else if (act === 'lk') arr[idx].locked = !arr[idx].locked;
+                else if (act === 'hd') arr[idx].hidden = !arr[idx].hidden;
+                else if (act === 'sw') { state.selected = { track: tr, id }; switchSelectedTrack(); openLayersModal(); return; }
+                pushUndo(); renderTimeline(); syncMonitor(false); openLayersModal();
+              };
+            });
+            const grip = row.querySelector('.ie-ly-grip');
+            if (grip && tr !== 'clip') {
+              grip.onpointerdown = e => {
+                e.stopPropagation(); e.preventDefault(); grip.setPointerCapture(e.pointerId); row.classList.add('dragging');
+                let sy = e.clientY;
+                const onMv = mv => {
+                  const dy = mv.clientY - sy; if (Math.abs(dy) < 34) return;
+                  const idx = arr.findIndex(x => x.id === id), tgt = dy < 0 ? idx + 1 : idx - 1;
+                  if (tgt >= 0 && tgt < arr.length) { [arr[idx], arr[tgt]] = [arr[tgt], arr[idx]]; sy = mv.clientY; pushUndo(); renderTimeline(); syncMonitor(false); openLayersModal(); }
+                };
+                const onUp = () => { row.classList.remove('dragging'); grip.removeEventListener('pointermove', onMv); grip.removeEventListener('pointerup', onUp); grip.removeEventListener('pointercancel', onUp); };
+                grip.addEventListener('pointermove', onMv); grip.addEventListener('pointerup', onUp); grip.addEventListener('pointercancel', onUp);
+              };
+            }
+          });
+        }
+
+        // 4. RESPECT HIDDEN OVERLAYS / STICKERS IN CANVAS + EXPORT
+        const _v10RenderOvCanvas = renderOverlaysCanvas;
+        renderOverlaysCanvas = function(t, g, W, H, isExport = false, exportSourceCanvas = null) {
+          const bk = [];
+          [...state.overlays, ...state.stickers].forEach(it => { if (it.hidden) { bk.push([it, it.start, it.duration]); it.start = 999999; it.duration = 0; } });
+          _v10RenderOvCanvas(t, g, W, H, isExport, exportSourceCanvas);
+          bk.forEach(([it, s, d]) => { it.start = s; it.duration = d; });
+        };
+
+        // 5. AUTO-KEYFRAME RECORDING
+        function autoRecordKeyframe(track, obj) {
+          if (!obj || !obj.keyframes || !obj.keyframes.length) return;
+          let lt = state.currentTime - (obj.start || 0);
+          if (track === 'clip') { const e = getClipSchedule().find(x => x.clip.id === obj.id); if (!e) return; lt = Math.max(0, Math.min(e.dur, state.currentTime - e.start)); }
+          else lt = Math.max(0, Math.min(obj.duration || 1, lt));
+          const tFix = Number(lt.toFixed(2)), ex = obj.keyframes.find(k => Math.abs(k.t - tFix) < 0.14);
+          const snap = { t: ex ? ex.t : tFix, x: obj.x ?? 50, y: obj.y ?? 50, scale: obj.scale ?? obj.zoom ?? 1, rotate: obj.rotate ?? obj.rotation ?? 0, opacity: obj.style ? (obj.style.opacity ?? 1) : (obj.opacity ?? 1), volume: obj.volume ?? 1 };
+          if (ex) Object.assign(ex, snap); else obj.keyframes.push(snap);
+        }
+
+        // 6. INSHOT-STYLE 4-CORNER HANDLES (OVERLAY, TEXT, STICKER + MAIN CLIP)
+        let _v11StageDrag = false;
+        function buildInshotHandles(boxEl, track, obj) {
+          boxEl.querySelectorAll('.ie-hdl').forEach(n => n.remove());
+          if (obj.locked) {
+            const lk = document.createElement('div'); lk.className = 'ie-hdl edt'; lk.textContent = '🔒';
+            lk.onpointerdown = e => { e.stopPropagation(); openLayersModal(); };
+            boxEl.appendChild(lk); return;
+          }
+          const del = document.createElement('div'); del.className = 'ie-hdl del'; del.textContent = '✕';
+          del.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); state.selected = { track, id: obj.id }; deleteSelected(); };
+          const edt = document.createElement('div'); edt.className = 'ie-hdl edt'; edt.textContent = '✎';
+          edt.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); state.selected = { track, id: obj.id }; openToolTray(track === 'text' ? 'text' : track === 'sticker' ? 'sticker' : track === 'overlay' ? 'style' : 'speed'); };
+          const flp = document.createElement('div'); flp.className = 'ie-hdl flp'; flp.textContent = '⇄';
+          flp.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); obj.flipX = !obj.flipX; pushUndo(); syncMonitor(false); showToast('Flipped'); };
+          const rsz = document.createElement('div'); rsz.className = 'ie-hdl rsz'; rsz.textContent = '⤢';
+          rsz.onpointerdown = e => {
+            e.stopPropagation(); e.preventDefault(); rsz.setPointerCapture(e.pointerId); _v11StageDrag = true;
+            const r = boxEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            const d0 = Math.max(14, Math.hypot(e.clientX - cx, e.clientY - cy)), a0 = Math.atan2(e.clientY - cy, e.clientX - cx);
+            const r0 = obj.rotate ?? obj.rotation ?? 0;
+            const v0 = track === 'clip' ? (obj.zoom ?? 1) : track === 'overlay' ? (obj.scale || 0.48) : track === 'sticker' ? (obj.size || 30) : (obj.fontSize || 48);
+            const W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+            const onMv = mv => {
+              const rat = Math.max(0.15, Math.hypot(mv.clientX - cx, mv.clientY - cy) / d0);
+              const rawDeg = Math.round(r0 + ((Math.atan2(mv.clientY - cy, mv.clientX - cx) - a0) * 180) / Math.PI);
+              const deg = Math.abs(rawDeg % 90) < 4 ? Math.round(rawDeg / 90) * 90 : rawDeg;
+              const fx = obj.flipX ? -1 : 1;
+              if (track === 'clip') {
+                obj.zoom = Number(Math.max(0.2, Math.min(3.5, v0 * rat)).toFixed(2)); obj.rotate = deg;
+                boxEl.style.width = Math.round(W * obj.zoom * 0.92) + 'px'; boxEl.style.height = Math.round(H * obj.zoom * 0.92) + 'px';
+                boxEl.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+                autoRecordKeyframe('clip', obj); syncMonitor(false);
+              } else if (track === 'overlay') {
+                obj.scale = Number(Math.max(0.1, Math.min(2.8, v0 * rat)).toFixed(3)); obj.rotate = deg;
+                const bw = Math.round(W * obj.scale), med = mediaPool.get(obj.mediaId), sEl = med?.type === 'video' ? med.videoEl : med?.imgEl;
+                boxEl.style.width = bw + 'px'; boxEl.style.height = Math.round(bw * ((sEl?.videoHeight || sEl?.naturalHeight || 3) / (sEl?.videoWidth || sEl?.naturalWidth || 4))) + 'px';
+                boxEl.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+                autoRecordKeyframe('overlay', obj); renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+              } else if (track === 'sticker') {
+                obj.size = Math.max(8, Math.min(95, Math.round(v0 * rat))); obj.rotation = deg;
+                const px = Math.round((obj.size / 100) * Math.min(W, H));
+                boxEl.style.width = Math.round(px * (obj.aspect || 1)) + 'px'; boxEl.style.height = px + 'px';
+                boxEl.style.transform = `translate(-50%,-50%) rotate(${deg}deg) scaleX(${fx})`;
+                autoRecordKeyframe('sticker', obj);
+              } else {
+                obj.fontSize = Math.max(14, Math.min(150, Math.round(v0 * rat))); obj.rotate = deg;
+                boxEl.style.fontSize = Math.max(12, Math.round((obj.fontSize / 720) * W)) + 'px';
+                boxEl.style.transform = `translate(-50%,-50%) rotate(${deg}deg) scaleX(${fx})`;
+                autoRecordKeyframe('text', obj);
+              }
+            };
+            const onUp = () => { _v11StageDrag = false; rsz.removeEventListener('pointermove', onMv); rsz.removeEventListener('pointerup', onUp); rsz.removeEventListener('pointercancel', onUp); pushUndo(); renderTimeline(); syncMonitor(false); };
+            rsz.addEventListener('pointermove', onMv); rsz.addEventListener('pointerup', onUp); rsz.addEventListener('pointercancel', onUp);
+          };
+          boxEl.appendChild(del); boxEl.appendChild(edt); boxEl.appendChild(flp); boxEl.appendChild(rsz);
+        }
+
+        const _v10BindDrag = bindOverlayDragAndPinch;
+        bindOverlayDragAndPinch = function(el, track, obj) {
+          el.addEventListener('pointerdown', e => {
+            if (obj.locked && !e.target.classList.contains('ie-hdl')) { e.stopPropagation(); showToast('Layer is Locked 🔒'); return; }
+          }, true);
+          _v10BindDrag(el, track, obj);
+          el.addEventListener('pointerup', () => { if (obj.keyframes && obj.keyframes.length) { autoRecordKeyframe(track, obj); renderTimeline(); } });
+        };
+
+        viewportBox.addEventListener('pointerup', () => {
+          if (state.selected?.track === 'clip') {
+            const c = getSelectedItem();
+            if (c && c.keyframes && c.keyframes.length) { autoRecordKeyframe('clip', c); renderTimeline(); }
+          }
+        });
+
+        const _v10RenderOvFx = renderOverlaysAndFx;
+        renderOverlaysAndFx = function(clip, lt, dur, trFlash) {
+          if (_v11StageDrag) {
+            renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+            drawFxOverlay(overlayFxCtx, overlayFxCanvas.width, overlayFxCanvas.height, clip?.fx || 'none', state.currentTime, clip, trFlash);
+            return;
+          }
+          _v10RenderOvFx(clip, lt, dur, trFlash);
+          const W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+          const vOv = state.overlays.filter(o => state.currentTime >= o.start && state.currentTime <= o.start + o.duration);
+          const vSt = state.stickers.filter(s => state.currentTime >= s.start && state.currentTime <= s.start + s.duration);
+          const vTx = state.texts.filter(t => state.currentTime >= t.start && state.currentTime <= t.start + t.duration);
+          Array.from(overlayLayerDom.children).forEach((node, idx) => {
+            if (idx < vOv.length) {
+              const ov = vOv[idx]; if (ov.hidden) { node.style.display = 'none'; return; }
+              if (state.selected?.track === 'overlay' && state.selected?.id === ov.id) buildInshotHandles(node, 'overlay', ov);
+            } else if (idx < vOv.length + vSt.length) {
+              const st = vSt[idx - vOv.length]; if (st.hidden) { node.style.display = 'none'; return; }
+              if (st.flipX) node.style.transform += ' scaleX(-1)';
+              if (state.selected?.track === 'sticker' && state.selected?.id === st.id) buildInshotHandles(node, 'sticker', st);
+            } else {
+              const tx = vTx[idx - vOv.length - vSt.length]; if (!tx) return;
+              if (tx.hidden) { node.style.display = 'none'; return; }
+              if (tx.flipX) node.style.transform += ' scaleX(-1)';
+              if (state.selected?.track === 'text' && state.selected?.id === tx.id) buildInshotHandles(node, 'text', tx);
+            }
+          });
+          if (clip && state.selected?.track === 'clip' && state.selected?.id === clip.id && state.activeTool !== 'mask') {
+            const kf = evalKeyframes(clip, lt || 0), cBox = document.createElement('div');
+            cBox.className = 'ie-clip-box'; cBox.style.left = kf.x + '%'; cBox.style.top = kf.y + '%';
+            cBox.style.width = Math.max(40, Math.round(W * Math.max(0.2, kf.scale) * 0.92)) + 'px';
+            cBox.style.height = Math.max(40, Math.round(H * Math.max(0.2, kf.scale) * 0.92)) + 'px';
+            cBox.style.transform = `translate(-50%,-50%) rotate(${kf.rotate}deg)`;
+            buildInshotHandles(cBox, 'clip', clip);
+            overlayLayerDom.appendChild(cBox);
+          }
+        };
+
+        // 7. MULTI-ROW STACKED TIMELINE + SMOOTH WINDOW-BOUND CORNER DRAG + VERTICAL LAYER SHIFT
+        function packRows(items) {
+          const ends = [];
+          return items.map(it => {
+            let r = ends.findIndex(e => it.start >= e - 0.05);
+            if (r < 0) { r = ends.length; ends.push(0); }
+            ends[r] = it.start + (it.duration || 1);
+            return { item: it, row: r };
+          });
+        }
+
+        function attachSmartBlockEvents(blk, track, obj, durSec, clipIndex) {
+          let sx = 0, sy = 0, oSt = 0, moved = false, dragOn = false, lTimer = null;
+          blk.addEventListener('pointerdown', e => {
+            if (e.target.classList.contains('trim-handle')) return;
+            e.stopPropagation(); sx = e.clientX; sy = e.clientY; oSt = obj.start || 0; moved = false;
+            let liveBlk = blk;
+            const alreadySel = state.selected?.track === track && state.selected?.id === obj.id;
+            dragOn = (track !== 'clip' && alreadySel);
+            if (dragOn) { e.preventDefault(); liveBlk.classList.add('ie-vdrag'); }
+            else {
+              lTimer = setTimeout(() => {
+                dragOn = true; liveBlk.classList.add('ie-vdrag');
+                showToast(track === 'clip' ? 'Drag ←/→ to reorder' : track === 'overlay' ? 'Drag ←/→ time or ↑/↓ layer' : 'Drag layer freely');
+              }, track === 'clip' ? 300 : 160);
+            }
+            const onMv = mv => {
+              const dx = mv.clientX - sx, dy = mv.clientY - sy;
+              if (!dragOn && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) { clearTimeout(lTimer); return; }
+              if (!dragOn) return;
+              mv.preventDefault();
+              if (Math.abs(dx) > 3 || Math.abs(dy) > 10) moved = true;
+              if (track !== 'clip') {
+                let ns = Math.max(0, Math.min(MAX_TIMELINE_SEC - 0.3, oSt + dx / state.pxPerSec));
+                if (Math.abs(ns - state.currentTime) < 0.12) ns = state.currentTime;
+                obj.start = Number(ns.toFixed(2));
+                liveBlk.style.left = (getPadPx() + obj.start * state.pxPerSec) + 'px';
+                tipEl.style.display = 'block'; tipEl.style.left = mv.clientX + 'px'; tipEl.style.top = mv.clientY + 'px';
+                tipEl.textContent = fmtTime(obj.start) + ' → ' + fmtTime(obj.start + obj.duration);
+                if (track === 'overlay' && Math.abs(dy) >= 34 && state.overlays.length > 1) {
+                  const ci = state.overlays.findIndex(x => x.id === obj.id), ti = dy < 0 ? ci + 1 : ci - 1;
+                  if (ti >= 0 && ti < state.overlays.length) {
+                    [state.overlays[ci], state.overlays[ti]] = [state.overlays[ti], state.overlays[ci]];
+                    sy = mv.clientY; sx = mv.clientX; oSt = obj.start;
+                    showToast('Layer ' + (ti + 1) + (ti === state.overlays.length - 1 ? ' (Top)' : ''));
+                    renderTimeline();
+                    liveBlk = document.querySelector('#laneOverlay .tl-block.selected') || liveBlk;
+                    liveBlk.classList.add('ie-vdrag');
+                  }
+                }
+                syncMonitor(false);
+              } else if (Math.abs(dx) > 40) {
+                const ti = clipIndex + (dx > 0 ? 1 : -1);
+                if (ti >= 0 && ti < state.clips.length) {
+                  [state.clips[clipIndex], state.clips[ti]] = [state.clips[ti], state.clips[clipIndex]];
+                  clipIndex = ti; sx = mv.clientX; renderTimeline(); syncMonitor(true);
+                }
+              }
+            };
+            const onUp = () => {
+              clearTimeout(lTimer); liveBlk.classList.remove('ie-vdrag'); tipEl.style.display = 'none';
+              window.removeEventListener('pointermove', onMv); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+              if (moved) { pushUndo(); renderTimeline(); syncMonitor(false); } else selectItem(track, obj.id);
+            };
+            window.addEventListener('pointermove', onMv, { passive: false });
+            window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+          });
+
+          blk.querySelectorAll('.trim-handle').forEach(h => {
+            h.addEventListener('pointerdown', e => {
+              e.stopPropagation(); e.preventDefault();
+              const side = h.dataset.side, hsx = e.clientX, px = state.pxPerSec, pad = getPadPx();
+              const oSS = obj.sourceStart || 0, oSE = obj.sourceEnd || 4, oS = obj.start || 0, oD = durSec || obj.duration || 3, oSp = obj.speed || 1;
+              const media = obj.mediaId ? mediaPool.get(obj.mediaId) : null;
+              let dragged = false;
+              const onMv = mv => {
+                const dx = mv.clientX - hsx;
+                if (Math.abs(dx) > 5) dragged = true;
+                if (!dragged) return;
+                mv.preventDefault(); hideInshotPop();
+                const dt = dx / px;
+                if (state.dragMode === 'stretch' && (track === 'clip' || track === 'overlay')) {
+                  const nd = Math.max(0.3, oD + (side === 'right' ? dt : -dt));
+                  obj.speed = Number(Math.max(0.25, Math.min(4, Math.max(0.2, oSE - oSS) / nd)).toFixed(2));
+                  obj.speedCurve = null; if (track === 'overlay') obj.duration = Number(nd.toFixed(2));
+                  blk.style.width = Math.max(30, nd * px) + 'px';
+                } else if (track === 'clip') {
+                  if (side === 'left') obj.sourceStart = Math.max(0, Math.min(oSE - 0.3, oSS + dt * oSp));
+                  else obj.sourceEnd = Math.max(oSS + 0.3, Math.min(obj.type === 'video' && media ? media.duration : MAX_TIMELINE_SEC, oSE + dt * oSp));
+                  blk.style.width = Math.max(30, getClipDuration(obj) * px) + 'px';
+                } else {
+                  const maxD = (obj.type === 'video' || track === 'audio') && media ? Math.max(0.4, (media.duration - (obj.sourceStart || 0)) / oSp) : MAX_TIMELINE_SEC;
+                  if (side === 'left') {
+                    const sh = Math.min(oD - 0.3, Math.max(-oS, dt));
+                    obj.start = Number((oS + sh).toFixed(2)); obj.duration = Number((oD - sh).toFixed(2));
+                    if (track === 'audio' || track === 'overlay') obj.sourceStart = Math.max(0, oSS + sh * oSp);
+                  } else {
+                    obj.duration = Number(Math.max(0.3, Math.min(maxD, oD + dt)).toFixed(2));
+                    if (track === 'overlay' && obj.type === 'video') obj.sourceEnd = Math.min(media?.duration || obj.duration, (obj.sourceStart || 0) + obj.duration * oSp);
+                  }
+                  blk.style.left = (pad + obj.start * px) + 'px';
+                  blk.style.width = Math.max(30, obj.duration * px) + 'px';
+                }
+                tipEl.style.display = 'block'; tipEl.style.left = mv.clientX + 'px'; tipEl.style.top = mv.clientY + 'px';
+                tipEl.textContent = (track === 'clip' ? getClipDuration(obj) : obj.duration).toFixed(1) + 's';
+                syncMonitor(true);
+              };
+              const onUp = () => {
+                tipEl.style.display = 'none';
+                window.removeEventListener('pointermove', onMv); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+                if (dragged) { pushUndo(); renderTimeline(); syncMonitor(true); }
+                else if (side === 'right' && track !== 'clip') showInshotDurationPop(h, track, obj);
+              };
+              window.addEventListener('pointermove', onMv, { passive: false });
+              window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+            });
+          });
+        }
+
+        renderTimeline = function() {
+          const pad = getPadPx(), total = getTotalDuration(), px = state.pxPerSec;
+          timelineCanvas.style.width = (Math.max(300, Math.ceil((total + 6) * px)) + pad * 2) + 'px';
+          const ruler = $('timeRuler'); ruler.innerHTML = '';
+          const step = px >= 50 ? 1 : px >= 25 ? 2 : px >= 14 ? 5 : 10;
+          for (let s = 0; s <= Math.max(10, Math.ceil(total) + 4); s += step) {
+            const el = document.createElement('div'); el.className = 'ruler-tick'; el.style.left = (pad + s * px) + 'px';
+            el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; ruler.appendChild(el);
+          }
+          state.beatMarkers.forEach((bt, idx) => {
+            const d = document.createElement('div'); d.className = 'beat-dot'; d.style.left = (pad + bt * px) + 'px';
+            d.onclick = e => { e.stopPropagation(); state.currentTime = bt; scrollTimelineToTime(bt); syncMonitor(true); };
+            d.ondblclick = e => { e.stopPropagation(); state.beatMarkers.splice(idx, 1); pushUndo(); renderTimeline(); };
+            ruler.appendChild(d);
+          });
+
+          const mkBlk = (track, obj, leftPx, widthPx, label, cls, durSec) => {
+            const blk = document.createElement('div');
+            const isSel = state.selected?.track === track && state.selected?.id === obj.id;
+            const isStretch = state.dragMode === 'stretch' && (track === 'clip' || track === 'overlay');
+            blk.className = `tl-block ${cls}` + (isSel ? ' selected' : '');
+            blk.style.left = leftPx + 'px'; blk.style.width = Math.max(30, widthPx) + 'px';
+            if (obj.hidden) blk.style.opacity = '0.42';
+            const kfHtml = (obj.keyframes || []).map(k => `<span class="kf-diamond" style="left:${Math.max(4, Math.min(96, (k.t / Math.max(0.1, durSec)) * 100))}%"></span>`).join('');
+            blk.innerHTML = `<div class="trim-handle left ${isStretch?'stretch-mode':''}" data-side="left"></div><span class="blk-lbl">${obj.locked?'🔒 ':''}${label}</span>${kfHtml}<div class="trim-handle right ${isStretch?'stretch-mode':''}" data-side="right"></div>`;
+            return blk;
+          };
+
+          const lAu = $('laneAudio'); lAu.innerHTML = '';
+          state.audios.forEach(au => {
+            const b = mkBlk('audio', au, pad + au.start * px, au.duration * px, (au.kind === 'voice' ? '🎙 ' : au.kind === 'sfx' ? '🔊 ' : '♪ ') + au.name, 'audio-blk', au.duration);
+            attachSmartBlockEvents(b, 'audio', au, au.duration, -1); lAu.appendChild(b);
+          });
+
+          const lTx = $('laneText'); lTx.innerHTML = '';
+          const pTx = packRows(state.texts), txR = Math.max(1, pTx.reduce((m, x) => Math.max(m, x.row + 1), 0));
+          lTx.style.height = (txR * 28 + 2) + 'px'; if ($('quickTextBtn')) $('quickTextBtn').style.height = lTx.style.height;
+          pTx.forEach(({ item: tx, row }) => {
+            const b = mkBlk('text', tx, pad + tx.start * px, tx.duration * px, 'T ' + tx.text, 'text-blk ie-smblk', tx.duration);
+            b.style.top = (row * 28 + 2) + 'px'; attachSmartBlockEvents(b, 'text', tx, tx.duration, -1); lTx.appendChild(b);
+          });
+
+          const lSt = $('laneSticker'); lSt.innerHTML = '';
+          const pSt = packRows(state.stickers), stR = Math.max(1, pSt.reduce((m, x) => Math.max(m, x.row + 1), 0));
+          lSt.style.height = (stR * 28 + 2) + 'px'; if ($('quickStickerBtn')) $('quickStickerBtn').style.height = lSt.style.height;
+          pSt.forEach(({ item: st, row }) => {
+            const b = mkBlk('sticker', st, pad + st.start * px, st.duration * px, (st.privacyMode ? '🛡 ' : '◈ ') + st.name, 'sticker-blk ie-smblk', st.duration);
+            b.style.top = (row * 28 + 2) + 'px'; attachSmartBlockEvents(b, 'sticker', st, st.duration, -1); lSt.appendChild(b);
+          });
+
+          const lOv = $('laneOverlay'); lOv.innerHTML = '';
+          const ovH = Math.max(1, state.overlays.length) * 34 + 4;
+          lOv.style.height = ovH + 'px'; if ($('quickOverlayBtn')) $('quickOverlayBtn').style.height = ovH + 'px';
+          state.overlays.forEach((ov, idx) => {
+            const vRow = state.overlays.length - 1 - idx, m = mediaPool.get(ov.mediaId);
+            const b = mkBlk('overlay', ov, pad + ov.start * px, ov.duration * px, `L${idx + 1} ⧉ ${ov.name} (${ov.duration.toFixed(1)}s)`, 'overlay-blk ie-rowblk', ov.duration);
+            b.style.top = (vRow * 34 + 2) + 'px'; if (m?.thumbUrl) b.style.backgroundImage = `url(${m.thumbUrl})`;
+            attachSmartBlockEvents(b, 'overlay', ov, ov.duration, -1); lOv.appendChild(b);
+          });
+
+          const lv = $('laneVideo'); lv.innerHTML = '';
+          const sched = getClipSchedule();
+          sched.forEach(e => {
+            const c = e.clip, m = mediaPool.get(c.mediaId), left = pad + e.start * px;
+            const b = mkBlk('clip', c, left, Math.max(30, e.dur * px), `${c.name} (${e.dur.toFixed(1)}s • ${c.speed.toFixed(1)}x)`, 'video-blk', e.dur);
+            if (m?.thumbUrl) b.style.backgroundImage = `url(${m.thumbUrl})`;
+            attachSmartBlockEvents(b, 'clip', c, e.dur, e.index); lv.appendChild(b);
+            if (e.index > 0) {
+              const tb = document.createElement('button'); tb.className = 'trans-btn' + (c.transition !== 'none' ? ' has-tx' : '');
+              tb.style.left = left + 'px'; tb.textContent = c.transition !== 'none' ? '✦' : '+';
+              tb.onclick = ev => { ev.stopPropagation(); selectItem('clip', c.id); openToolTray('transition'); }; lv.appendChild(tb);
+            }
+          });
+          const endEl = document.createElement('div'); endEl.className = 'end-marker';
+          endEl.style.left = (pad + (sched.length ? sched[sched.length - 1].end * px : 0) + 6) + 'px';
+          endEl.textContent = 'End • + Add'; endEl.onclick = () => $('mediaInput')?.click(); lv.appendChild(endEl);
+        };
+
+        // 8. DIRECT TOOLBAR BUTTONS: 📚 Layers, ⇅ Switch Track, ❄️ Freeze Frame
+        const _v10RenderToolbar = renderToolbar;
+        renderToolbar = function() {
+          _v10RenderToolbar();
+          const mkB = (ic, lb, fn) => { const b = document.createElement('button'); b.className = 'vn-btn'; b.innerHTML = `<span class="ic">${ic}</span><span class="lb">${lb}</span>`; b.onclick = fn; return b; };
+          const ref = vnToolbar.children[4] || null;
+          vnToolbar.insertBefore(mkB('📚', 'Layers', openLayersModal), ref);
+          vnToolbar.insertBefore(mkB('⇅', 'Switch', switchSelectedTrack), ref);
+          vnToolbar.insertBefore(mkB('❄️', 'Freeze', freezeFrameSelected), ref);
+        };
+
+        // 9. KEYFRAME PREV/NEXT JUMP
+        const _v10OpenTray = openToolTray;
+        openToolTray = function(id) {
+          _v10OpenTray(id);
+          if (id === 'keyframe') {
+            const sel = getSelectedItem() || ensureEditableVisual(); if (!sel) return;
+            const nav = document.createElement('div'); nav.className = 'row';
+            nav.innerHTML = '<button class="btn full" id="kfPrev">◀ Prev KF</button><button class="btn full" id="kfNext">Next KF ▶</button>';
+            const firstRow = toolTray.querySelector('.row'); if (firstRow) firstRow.after(nav);
+            const jumpKf = dir => {
+              const kfs = [...(sel.keyframes || [])].sort((a, b) => a.t - b.t); if (!kfs.length) { showToast('No keyframes yet'); return; }
+              let bs = sel.start || 0;
+              if (state.selected?.track === 'clip') { const e = getClipSchedule().find(x => x.clip.id === sel.id); if (e) bs = e.start; }
+              const cur = state.currentTime - bs;
+              const tgt = dir > 0 ? (kfs.find(k => k.t > cur + 0.08) || kfs[0]) : ([...kfs].reverse().find(k => k.t < cur - 0.08) || kfs[kfs.length - 1]);
+              state.currentTime = Math.max(0, Math.min(getTotalDuration(), bs + tgt.t));
+              scrollTimelineToTime(state.currentTime); syncMonitor(true);
+            };
+            onClick('kfPrev', () => jumpKf(-1)); onClick('kfNext', () => jumpKf(1));
+          }
+        };
+
+        try { renderToolbar(); renderTimeline(); syncMonitor(false); } catch (_) {}
+      };
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(initV11, 30), { once: true });
+      else setTimeout(initV11, 30);
+    })();
+ })();
   </script>
 </body>
 </html>
