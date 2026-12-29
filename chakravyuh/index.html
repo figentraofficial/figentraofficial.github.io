@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="description" content="Varnovya: Chakravyuh — Zero-Server 3D Endless Survival Labyrinth with 4 Seasons, 15 Realistic Worlds & 26 Cutout Characters." />
+  <title>Varnovya: Chakravyuh</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="gameCanvas"></canvas>
+  <div id="dangerVignette"></div>
+
+  <!-- HOME / LOBBY SCREEN -->
+  <section id="homeScreen" class="screen active">
+    <div class="top-bar">
+      <div class="brand-chip">
+        <img src="./icon-192.png" alt="Chakravyuh" />
+        <span>VARNOVYA : CHAKRAVYUH</span>
+      </div>
+      <div class="top-actions">
+        <button id="btnLang" class="btn btn-ghost">EN / हिं</button>
+        <button id="btnInstall" class="btn btn-cyan hidden">⬇ Install</button>
+        <button id="btnEcoOpen" class="btn btn-ghost">☰ Hub</button>
+      </div>
+    </div>
+
+    <div class="home-wrap">
+      <!-- Left Hero Card -->
+      <div class="hero-card">
+        <img class="hero-logo" src="./icon-512.png" alt="Varnovya Chakravyuh Logo" />
+        <h1 class="hero-title" data-i18n="title">VARNOVYA: CHAKRAVYUH</h1>
+        <p class="hero-sub" data-i18n="subtitle">
+          Endless 3D Chakravyuh • 4 Seasons • 15 Real Worlds • White Jinn Merc • Zero Server 60 FPS
+        </p>
+
+        <div class="hero-cta-row">
+          <button id="btnPlayEndless" class="btn btn-primary btn-lg" data-i18n="playBtn">▶ ENTER CHAKRAVYUH</button>
+          <button id="btnDaily" class="btn btn-cyan btn-lg" data-i18n="dailyBtn">🌍 Daily Seed</button>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <div id="statBestGate" class="stat-val">0</div>
+            <div class="stat-lbl" data-i18n="bestGate">Best Gate</div>
+          </div>
+          <div class="stat-box">
+            <div id="statShards" class="stat-val">0</div>
+            <div class="stat-lbl" data-i18n="shards">Shards</div>
+          </div>
+          <div class="stat-box">
+            <div id="statScars" class="stat-val">0</div>
+            <div class="stat-lbl" data-i18n="scars">Scars</div>
+          </div>
+          <div class="stat-box">
+            <div id="statFpsCap" class="stat-val">60 FPS</div>
+            <div class="stat-lbl" data-i18n="engine">Engine</div>
+          </div>
+        </div>
+
+        <div class="quick-grid" style="margin-top:12px;">
+          <button id="btnSanctuary" class="btn btn-ghost" data-i18n="sanctuaryBtn">⛩ Sanctuary</button>
+          <button id="btnViralLab" class="btn btn-ghost" data-i18n="viralBtn">🔗 Trap & QR</button>
+          <button id="btnRotateHint" class="btn btn-ghost" data-i18n="rotateBtn">🔄 Rotate View</button>
+          <button id="btnSoundToggle" class="btn btn-ghost">🔊 Audio: ON</button>
+        </div>
+      </div>
+
+      <!-- Right Season & Character Selector -->
+      <div class="panel-box">
+        <div class="panel-head">
+          <h3 data-i18n="selectSeason">1. Choose Season & World</h3>
+          <span id="locationCountBadge" style="font-size:0.75rem;color:var(--cyan);">15 Realistic 3D Worlds</span>
+        </div>
+        <div id="seasonGrid" class="season-grid"></div>
+
+        <div class="panel-head" style="margin-top:14px;">
+          <h3 data-i18n="selectHero">2. Choose Survivor / Hero</h3>
+          <span id="selectedHeroLabel" style="font-size:0.78rem;color:var(--gold-soft);"></span>
+        </div>
+        <div id="charStrip" class="char-strip"></div>
+
+        <div class="panel-head" style="margin-top:12px;">
+          <h3 data-i18n="startWorld">3. Starting Location</h3>
+        </div>
+        <select id="locationSelect" class="input-field" style="margin:0;"></select>
+      </div>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="hud-pill">
+          <strong id="hudGate">GATE #1</strong>
+          <span>•</span>
+          <span id="hudLocation" style="color:var(--cyan);">Location</span>
+        </div>
+        <div class="hud-pill bars-wrap">
+          <div class="bar-row">
+            <span>HP</span>
+            <div class="bar-track"><div id="hpFill" class="bar-fill bar-hp"></div></div>
+          </div>
+          <div class="bar-row">
+            <span>ST</span>
+            <div class="bar-track"><div id="staminaFill" class="bar-fill bar-stamina"></div></div>
+          </div>
+          <div class="bar-row">
+            <span>HR</span>
+            <div class="bar-track"><div id="panicFill" class="bar-fill bar-panic" style="width:12%;"></div></div>
+          </div>
+        </div>
+        <div class="hud-pill" style="gap:6px;">
+          <span id="hudObjective" style="color:var(--gold-soft);">Find Relics: 0/3</span>
+          <span id="hudFps" style="color:var(--text-muted);font-size:0.7rem;">60 FPS</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="minimap-box" id="miniMapBtn" title="Tap for Full Map Zoom">
+          <canvas id="miniMapCanvas" width="160" height="160"></canvas>
+          <span class="minimap-hint">MAP [M]</span>
+        </div>
+        <div style="display:flex;gap:5px;justify-content:flex-end;">
+          <button id="btnRec" class="btn btn-ghost" style="padding:6px 8px;font-size:0.72rem;">⏺ REC</button>
+          <button id="btnPanicCam" class="btn btn-ghost" style="padding:6px 8px;font-size:0.72rem;">📷</button>
+          <button id="btnPause" class="btn btn-ghost" style="padding:6px 9px;font-size:0.75rem;">⏸</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="alertBanner"></div>
+
+    <div id="panicCamBox">
+      <video id="panicCamVideo" autoplay muted playsinline></video>
+    </div>
+
+    <!-- Mobile Dual-Thumb Controls -->
+    <div id="touchControls">
+      <div id="joyZone"><div id="joyKnob"></div></div>
+      <div id="lookZone"></div>
+      <div class="action-pad">
+        <button id="btnSprint" class="act-btn"><span class="ico">⚡</span><span data-i18n="sprint">SPRINT</span></button>
+        <button id="btnPower" class="act-btn power-btn"><span class="ico">🔥</span><span id="powerLabel">BEAST</span></button>
+        <button id="btnPlayDead" class="act-btn"><span class="ico">💀</span><span data-i18n="playDead">DEAD</span></button>
+        <button id="btnPulse" class="act-btn"><span class="ico">🔦</span><span data-i18n="pulse">PULSE</span></button>
+      </div>
+    </div>
+
+    <div class="pc-hint">
+      WASD: Move • Mouse/Arrows: Look • Shift: Sprint • E: Beast/Power • Q: Play Dead • F: Pulse • M: Full Map • Esc: Pause
+    </div>
+  </div>
+
+  <!-- WHITE JINN MERC GATE REWARD MODAL -->
+  <div id="mercModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="merc-header">
+        <img id="mercModalImg" class="merc-avatar" src="./chars/merc.png" alt="Merc White Jinn" />
+        <div>
+          <div style="font-size:0.74rem;color:var(--cyan);font-weight:800;">WHITE JINN • MERC</div>
+          <h2 id="mercTitle" style="color:var(--gold-soft);font-size:1.25rem;">Chakravyuh Gate Cleared!</h2>
+          <p id="mercQuote" style="font-size:0.82rem;color:var(--text-muted);margin-top:3px;"></p>
+        </div>
+      </div>
+      <div id="mercCardsRow" class="cards-row"></div>
+    </div>
+  </div>
+
+  <!-- FULL MAP ZOOM OVERLAY -->
+  <div id="fullMapOverlay">
+    <div class="top-bar" style="margin-bottom:8px;">
+      <strong style="color:var(--gold);">CHAKRAVYUH RADAR (Pinch / Scroll to Zoom)</strong>
+      <div style="display:flex;gap:6px;">
+        <button id="btnMapZoomIn" class="btn btn-ghost">＋</button>
+        <button id="btnMapZoomOut" class="btn btn-ghost">－</button>
+        <button id="btnMapClose" class="btn btn-danger">✕</button>
+      </div>
+    </div>
+    <canvas id="fullMapCanvas"></canvas>
+  </div>
+
+  <!-- SANCTUARY UPGRADES MODAL -->
+  <div id="sanctuaryModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="panel-head">
+        <h3 data-i18n="sanctuaryTitle">⛩ Sanctuary — Permanent Upgrades</h3>
+        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
+      </div>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">
+        Shards: <strong id="sanctuaryShards" style="color:var(--gold);">0</strong>
+      </p>
+      <div id="sanctuaryList" class="cards-row"></div>
+    </div>
+  </div>
+
+  <!-- VIRAL LAB MODAL (TRAP LINK, NAME-TO-QR MAZE, RECORDER FORMAT) -->
+  <div id="viralModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="panel-head">
+        <h3>🔗 Trap Link, Name-to-QR Maze & Recorder</h3>
+        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
+      </div>
+
+      <div class="panel-box" style="margin-bottom:10px;">
+        <strong style="color:var(--gold-soft);font-size:0.88rem;">1. Name-to-QR Chakravyuh Generator</strong>
+        <p style="font-size:0.75rem;color:var(--text-muted);">Kisi bhi naam se unique 3D Chakravyuh + QR Code banao:</p>
+        <input id="qrSeedInput" class="input-field" placeholder="Enter your name or friend's name..." />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnGenQrMaze" class="btn btn-cyan">Generate QR & Play</button>
+          <button id="btnShareTrap" class="btn btn-primary">📲 Copy WhatsApp Trap Link</button>
+        </div>
+        <canvas id="qrCanvas" width="180" height="180" style="display:none;margin:10px auto 0;border-radius:10px;background:#fff;padding:6px;"></canvas>
+      </div>
+
+      <div class="panel-box">
+        <strong style="color:var(--gold-soft);font-size:0.88rem;">2. Video Recorder Aspect Ratio</strong>
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:4px 0 8px;">Game ke andar ⏺ REC dabane par direct WebM clip save hogi:</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnRecFormat916" class="btn btn-ghost">📱 9:16 Reels / Shorts</button>
+          <button id="btnRecFormat169" class="btn btn-cyan">🖥 16:9 YouTube</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE / GAME OVER + NAVIGATOR DNA CARD MODAL -->
+  <div id="endModal" class="modal-backdrop">
+    <div class="modal-box" style="text-align:center;">
+      <h2 id="endTitle" style="color:var(--crimson);font-size:1.5rem;">CAUGHT IN CHAKRAVYUH</h2>
+      <p id="endReason" style="color:var(--text-muted);font-size:0.85rem;margin-top:4px;"></p>
+
+      <div id="dnaCardBox" class="dna-card">
+        <div style="font-size:0.7rem;color:var(--cyan);font-weight:800;">NAVIGATOR DNA CARD</div>
+        <h3 id="dnaRank" style="color:var(--gold);margin:4px 0;">Shadow Runner</h3>
+        <div id="dnaStats" style="font-size:0.8rem;color:var(--text-main);line-height:1.5;"></div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+        <button id="btnResume" class="btn btn-cyan hidden">▶ Resume</button>
+        <button id="btnRetry" class="btn btn-primary">↻ Play Again</button>
+        <button id="btnShareDna" class="btn btn-ghost">📤 Share DNA</button>
+        <button id="btnBackHome" class="btn btn-ghost">🏠 Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECOSYSTEM CROSS-PROMOTION DRAWER -->
+  <aside id="ecoDrawer">
+    <div class="panel-head">
+      <h3>🌐 Figentra & Varnovya Hub</h3>
+      <button id="btnEcoClose" class="btn btn-ghost">✕</button>
+    </div>
+    <a class="eco-link" href="https://figentraofficial.github.io/" target="_blank" rel="noopener">
+      <strong>Figentra Hub</strong>
+      <span>All Web Tools, Games & Creator Suite</span>
+    </a>
+    <a class="eco-link" href="https://figentraofficial.github.io/varnovya/" target="_blank" rel="noopener">
+      <strong>Varnovya Hub</strong>
+      <span>Varnovya Universe & Interactive Worlds</span>
+    </a>
+    <a class="eco-link" href="https://figentraofficial.github.io/astraguard/" target="_blank" rel="noopener">
+      <strong>AstraGuard</strong>
+      <span>Fast-Paced Action & Defense Game</span>
+    </a>
+    <a class="eco-link" href="https://figentraofficial.github.io/intraedit/" target="_blank" rel="noopener">
+      <strong>IntraEdit</strong>
+      <span>Browser Video & Timeline Editor</span>
+    </a>
+    <a class="eco-link" href="https://figentraofficial.github.io/intradoc/" target="_blank" rel="noopener">
+      <strong>IntraDoc</strong>
+      <span>Smart Document & PDF Workspace</span>
+    </a>
+    <a class="eco-link" href="https://figentraofficial.github.io/intragraphics/" target="_blank" rel="noopener">
+      <strong>IntraGraphics</strong>
+      <span>Canvas Graphic Design Studio</span>
+    </a>
+  </aside>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay">
+    <div class="spinner"></div>
+    <strong id="loadingText" style="color:var(--gold-soft);">Entering Chakravyuh...</strong>
+    <span id="loadingSub" style="font-size:0.78rem;color:var(--text-muted);">Optimizing 3D world & transparent character cutouts</span>
+  </div>
+
+  <!-- THREE.JS & MODULAR GAME ENGINE -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="./data.js"></script>
+  <script src="./audio.js"></script>
+  <script src="./world3d.js"></script>
+  <script src="./gameplay.js"></script>
+  <script src="./extras.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
