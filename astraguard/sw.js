@@ -1,13 +1,10 @@
-/* ==========================================================================
-   VARNOVYA: ASTRAGUARD v2 — SERVICE WORKER (CACHE v2)
-   ========================================================================== */
-
-const CACHE_NAME = 'astraguard-v2.0.1';
+const CACHE_NAME = 'astraguard-v2.0.3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './logo.jpg',
+  './icon-192.png',
+  './icon-512.png',
   './game-data.js',
   './sound-engine.js',
   './world-textures.js',
