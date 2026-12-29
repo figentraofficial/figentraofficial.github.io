@@ -1,1487 +1,1029 @@
-/* Varnovya: AstraGuard — Full 3D Three.js + 2.5D Auto-Fallback Engine | A Figentra Game */
-(() => {
-  const D = window.AG_DATA;
-  const SFX = window.AG_SFX;
-  const $ = (id) => document.getElementById(id);
+/* ==========================================================================
+   VARNOVYA: ASTRAGUARD v2 — 3D MULTIVERSE ACTION RUNNER ENGINE
+   Sculpted 3D Heroes, 15 Worlds, Active Attacking Villains, Boss MWOSA,
+   Close-Call Slow-Mo, 5s Rewind, Ghost Runner & MP3 Beat-Sync Visuals
+   ========================================================================== */
 
-  // Detect In-App Browsers (WhatsApp, Instagram, FB)
-  const ua = navigator.userAgent || '';
-  if (/FBAN|FBAV|Instagram|WhatsApp/i.test(ua)) {
-    const b = $('inAppBanner');
-    if (b) b.style.display = 'flex';
-  }
-  if ($('dismissInApp')) $('dismissInApp').onclick = () => { $('inAppBanner').style.display = 'none'; };
+(function (global) {
+  'use strict';
 
-  // Persistent Local Storage State (100% Free Progression)
-  const SAVE_KEY = 'varnovya_astraguard_v1';
-  const defaultSave = {
-    lang: 'en',
-    gold: 250,
-    dia: 5,
-    best: 0,
-    heroId: 'veer',
-    worldIdx: 0,
-    heroLevels: { veer:1, raktkaal:1, garud:1, blueshadow:1, turtle:1, crow:1, chinta:1, flygirl:1 },
-    belt: { shield: 2, magnet: 2, astra: 2, revive: 1 },
-    quality: 'auto',
-    sfx: true,
-    music: true,
-    voice: true
-  };
-  let save = { ...defaultSave };
-  try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (raw) {
-      save = {
-        ...defaultSave,
-        ...raw,
-        heroLevels: { ...defaultSave.heroLevels, ...(raw.heroLevels || {}) },
-        belt: { ...defaultSave.belt, ...(raw.belt || {}) }
-      };
+  const LANES = [-2.6, 0, 2.6];
+
+  class AstraGameEngine {
+    constructor(canvasEl, uiHooks) {
+      this.canvas = canvasEl;
+      this.ui = uiHooks || {};
+
+      // Three.js core
+      this.scene = null;
+      this.camera = null;
+      this.renderer = null;
+      this.ambientLight = null;
+      this.sunLight = null;
+      this.rimLight = null;
+      this.roadMesh = null;
+      this.roadMat = null;
+      this.skyMesh = null;
+
+      // Entities
+      this.heroObj = null;
+      this.ghostMesh = null;
+      this.bossGroup = null;
+      this.obstacles = [];
+      this.coins = [];
+      this.props = [];
+      this.particles = [];
+      this.scarsMeshes = [];
+      this.portalMesh = null;
+
+      // Game State
+      this.state = 'menu'; // menu | playing | gameover | paused
+      this.selectedHeroId = localStorage.getItem('astra_v2_hero') || 'veer';
+      this.worldIndex = 0;
+      this.currentWorld = ASTRA_DATA.getWorldByIndex(0);
+      this.worldsCleared = 0;
+      this.nextPortalDist = ASTRA_DATA.V2_CONFIG.worldSegmentMeters;
+
+      // Player Physics
+      this.lane = 1; // 0, 1, 2
+      this.targetX = 0;
+      this.playerX = 0;
+      this.playerY = 0;
+      this.velY = 0;
+      this.isGrounded = true;
+      this.lastGroundedTime = 0;
+      this.slideTimer = 0;
+      this.invulnTimer = 0;
+
+      // Input Buffering
+      this.bufferedJumpUntil = 0;
+      this.bufferedSlideUntil = 0;
+
+      // Run Metrics
+      this.speed = 26;
+      this.baseSpeed = 26;
+      this.distance = 0;
+      this.score = 0;
+      this.coinCount = 0;
+      this.combo = 0;
+      this.bestScore = Number(localStorage.getItem('astra_v2_best') || 0);
+      this.hazardBoost = 1.0;
+
+      // Hero Power
+      this.powerActiveTimer = 0;
+      this.powerCooldownTimer = 0;
+
+      // Villain & Boss Timers
+      this.spawnTimer = 0;
+      this.villainTimer = 3.6;
+      this.propTimer = 0;
+      this.bossActive = false;
+      this.bossTimer = 0;
+      this.bossHp = 4;
+      this.bossHitsTotal = 0;
+      this.bossAttackTimer = 2.5;
+      this.bossTargetLane = 1;
+
+      // Juice (Slow-mo, Camera Shake, Tilt)
+      this.slowMoTimer = 0;
+      this.shakeTimer = 0;
+      this.shakeIntensity = 0;
+      this.camTilt = 0;
+      this.runAnimTime = 0;
+      this.rewindSampleAccum = 0;
+
+      // Loop
+      this.lastFrameTime = 0;
+      this.rafId = null;
+
+      this._initThree();
+      this._initControls();
+      this.setHero(this.selectedHeroId);
+      this._applyWorld(0, false);
+      this._loop(performance.now());
     }
-  } catch (_) {}
 
-  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {} };
-  SFX.setSfx(save.sfx); SFX.setMusic(save.music); SFX.setVoice(save.voice);
+    /* ---------------- THREE.JS SETUP ---------------- */
+    _initThree() {
+      this.scene = new THREE.Scene();
+      this.scene.fog = new THREE.FogExp2(0x141519, 0.012);
 
-  const T = (k) => (D.UI[save.lang] || D.UI.en)[k] || k;
-  const L = (obj) => (obj && (obj[save.lang] || obj.en)) || '';
-  const getHero = (id = save.heroId) => D.HEROES.find((h) => h.id === id) || D.HEROES[0];
-  const getRank = (sc) => {
-    let r = D.RANKS[0];
-    for (const rk of D.RANKS) if (sc >= rk.min) r = rk;
-    return L(r);
-  };
+      const w = this.canvas.clientWidth || global.innerWidth;
+      const h = this.canvas.clientHeight || global.innerHeight;
+      this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 220);
+      this.camera.position.set(0, 4.7, 7.6);
+      this.camera.lookAt(0, 1.5, -14);
 
-  // Runtime Game State
-  const LANES = [-2.55, 0, 2.55];
-  let mode = 'home';
-  let use3D = false;
-  let activeQuality = save.quality === 'auto' ? 'high' : save.quality;
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: this.canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true
+      });
+      this.renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 1.75));
+      this.renderer.setSize(w, h, false);
+      this.renderer.shadowMap.enabled = false; // Contact shadows keep 60 FPS on budget phones
 
-  let run = {};
-  const resetRunState = () => {
-    run = {
-      heroId: save.heroId,
-      worldIdx: save.worldIdx,
-      score: 0,
-      dist: 0,
-      nextPortalDist: 620,
-      gold: 0,
-      dia: 0,
-      speed: 24,
-      lane: 1,
-      x: 0,
-      y: 0,
-      vy: 0,
-      sliding: 0,
-      powerActive: 0,
-      powerCd: 0,
-      shieldTime: 0,
-      magnetTime: 0,
-      slowTime: 0,
-      charmTime: 0,
-      overdriveTime: 0,
-      invulnTime: 0,
-      combo: 1,
-      comboTimer: 0,
-      kills: 0,
-      gems: new Set(),
-      heldAstra: D.ASTRAS[0],
-      astraCd: 0,
-      boss: null,
-      nextBossTime: 58,
-      elapsed: 0,
-      eventTimer: 40,
-      activeEvent: null,
-      eventLeft: 0,
-      shake: 0,
-      spawnTimer: 0.9,
-      missionIdx: 0,
-      missionProg: 0,
-      revivedOnce: false
-    };
-  };
-  resetRunState();
+      // 3-Point Realistic Lighting (Ambient + Sun Key + Warm Rim)
+      this.ambientLight = new THREE.HemisphereLight(0xffe8c8, 0x262933, 0.78);
+      this.scene.add(this.ambientLight);
 
-  const MISSIONS = [
-    { type: 'gold', target: 35,  en: 'Collect 35 Gold',    hi: '35 सोना इकट्ठा करें', rewardGold: 80,  rewardDia: 1 },
-    { type: 'kill', target: 5,   en: 'Defeat 5 Enemies',   hi: '5 दुश्मनों को हराएँ', rewardGold: 120, rewardDia: 2 },
-    { type: 'dist', target: 700, en: 'Reach 700m Portal',  hi: '700m पोर्टल पार करें', rewardGold: 150, rewardDia: 2 },
-    { type: 'gem',  target: 2,   en: 'Grab 2 Cosmic Gems', hi: '2 ब्रह्मांड मणियाँ लें', rewardGold: 180, rewardDia: 3 }
-  ];
+      this.sunLight = new THREE.DirectionalLight(0xffe4b5, 1.3);
+      this.sunLight.position.set(14, 24, 10);
+      this.scene.add(this.sunLight);
 
-  let shoutTimer = null;
-  const showShout = (msg, ms = 1400, color = '#fde047') => {
-    const el = $('shoutPop');
-    el.textContent = msg;
-    el.style.color = color;
-    el.classList.add('show');
-    clearTimeout(shoutTimer);
-    shoutTimer = setTimeout(() => el.classList.remove('show'), ms);
-  };
+      this.rimLight = new THREE.DirectionalLight(0xffb347, 0.9);
+      this.rimLight.position.set(-12, 10, -18);
+      this.scene.add(this.rimLight);
 
-  // =========================================================
-  // 3D THREE.JS RENDERER + 2.5D AUTO-FALLBACK ENGINE
-  // =========================================================
-  const glCanvas = $('glCanvas');
-  const fbCanvas = $('fallbackCanvas');
-  const fbCtx = fbCanvas.getContext('2d');
+      // Sky Backdrop Dome
+      const skyGeo = new THREE.SphereGeometry(140, 16, 12);
+      const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false });
+      this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+      this.scene.add(this.skyMesh);
 
-  let renderer = null, scene = null, camera = null;
-  let dirLight = null, ambLight = null, hemiLight = null;
-  let roadMesh = null, groundMesh = null, roadLines = [], scenery = [], starsMesh = null;
-  let heroGroup = null, heroAura = null, heroShieldMesh = null, heroParts = {};
-  let bossGroup = null, portalRing = null;
-  let entities = [];
-  let particles = [];
-  let worldGeoCache = {};
+      // Infinite 3-Lane Road
+      const roadGeo = new THREE.PlaneGeometry(11.2, 220);
+      this.roadMat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.12 });
+      this.roadMesh = new THREE.Mesh(roadGeo, this.roadMat);
+      this.roadMesh.rotation.x = -Math.PI / 2;
+      this.roadMesh.position.set(0, 0, -90);
+      this.scene.add(this.roadMesh);
 
-  function init3D() {
-    if (!window.THREE) return false;
-    try {
-      const testCanvas = document.createElement('canvas');
-      const ctxOk = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl') || testCanvas.getContext('experimental-webgl');
-      if (!ctxOk) return false;
-
-      renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: activeQuality !== 'low', powerPreference: 'high-performance' });
-      applyQualitySettings();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-
-      glCanvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        showShout('Recovering 3D...', 1200, '#38bdf8');
-      }, false);
-      glCanvas.addEventListener('webglcontextrestored', () => {
-        applyWorldTheme(run.worldIdx);
-      }, false);
-
-      scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 210);
-      camera.position.set(0, 5.2, 8.6);
-      camera.lookAt(0, 1.8, -14);
-
-      ambLight = new THREE.AmbientLight(0xffffff, 0.72);
-      scene.add(ambLight);
-      hemiLight = new THREE.HemisphereLight(0x88ccff, 0x223344, 0.65);
-      scene.add(hemiLight);
-      dirLight = new THREE.DirectionalLight(0xfff5e4, 0.95);
-      dirLight.position.set(10, 22, 12);
-      scene.add(dirLight);
-
-      worldGeoCache = {
-        box: new THREE.BoxGeometry(1, 1, 1),
-        cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
-        sph: new THREE.SphereGeometry(0.5, 12, 10),
-        cone: new THREE.ConeGeometry(0.6, 1.3, 8),
-        oct: new THREE.OctahedronGeometry(0.45, 0),
-        torus: new THREE.TorusGeometry(0.6, 0.16, 8, 18),
-        ring: new THREE.TorusGeometry(3.6, 0.25, 10, 28)
-      };
-
-      groundMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(240, 260),
-        new THREE.MeshLambertMaterial({ color: 0x4d7c0f })
+      // Ghost Shadow Runner Mesh
+      this.ghostMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.32, 1.75, 10),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, wireframe: true })
       );
-      groundMesh.rotation.x = -Math.PI / 2;
-      groundMesh.position.set(0, -0.05, -90);
-      scene.add(groundMesh);
+      this.ghostMesh.visible = false;
+      this.scene.add(this.ghostMesh);
 
-      roadMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(9.2, 260),
-        new THREE.MeshLambertMaterial({ color: 0x78553a })
-      );
-      roadMesh.rotation.x = -Math.PI / 2;
-      roadMesh.position.set(0, 0, -90);
-      scene.add(roadMesh);
+      // Boss MWOSA Mesh
+      this.bossGroup = AstraTextures.buildBossMesh(ASTRA_DATA.BOSS);
+      this.bossGroup.visible = false;
+      this.scene.add(this.bossGroup);
 
-      const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      for (let i = 0; i < 24; i++) {
-        for (const lx of [-1.28, 1.28]) {
-          const seg = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 3.2), lineMat);
-          seg.rotation.x = -Math.PI / 2;
-          seg.position.set(lx, 0.02, -i * 9);
-          scene.add(seg);
-          roadLines.push(seg);
-        }
-      }
-
-      const starGeo = new THREE.BufferGeometry();
-      const sPos = new Float32Array(450 * 3);
-      for (let i = 0; i < 450; i++) {
-        sPos[i * 3] = (Math.random() - 0.5) * 140;
-        sPos[i * 3 + 1] = 8 + Math.random() * 55;
-        sPos[i * 3 + 2] = -Math.random() * 170;
-      }
-      starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-      starsMesh = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.45 }));
-      scene.add(starsMesh);
-
-      portalRing = new THREE.Mesh(worldGeoCache.ring, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-      portalRing.visible = false;
-      scene.add(portalRing);
-
-      for (let i = 0; i < 36; i++) {
-        const g = new THREE.Group();
-        const side = i % 2 === 0 ? -1 : 1;
-        g.position.set(side * (7.2 + Math.random() * 11), 0, -i * 5.2);
-        const body = new THREE.Mesh(worldGeoCache.box, new THREE.MeshLambertMaterial({ color: 0xd97706 }));
-        const top = new THREE.Mesh(worldGeoCache.cone, new THREE.MeshLambertMaterial({ color: 0x15803d }));
-        g.add(body); g.add(top);
-        g.userData = { body, top, side, seed: Math.random() };
-        scene.add(g);
-        scenery.push(g);
-      }
-
-      buildHero3D(save.heroId);
-      buildBoss3D();
-      applyWorldTheme(save.worldIdx);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function applyQualitySettings() {
-    if (!renderer) return;
-    const dpr = window.devicePixelRatio || 1;
-    const cap = activeQuality === 'low' ? 0.85 : activeQuality === 'med' ? 1.15 : Math.min(1.5, dpr);
-    renderer.setPixelRatio(cap);
-  }
-
-  function buildHero3D(heroId) {
-    if (!use3D) return;
-    if (heroGroup) scene.remove(heroGroup);
-    const h = getHero(heroId);
-    heroGroup = new THREE.Group();
-    heroParts = {};
-
-    const isTitan = h.style === 'titan';
-    const scaleBody = isTitan ? 1.28 : 1.0;
-
-    const suitMat = new THREE.MeshLambertMaterial({ color: h.suit });
-    const accMat = new THREE.MeshLambertMaterial({ color: h.accent, emissive: h.accent, emissiveIntensity: 0.22 });
-    const skinMat = new THREE.MeshLambertMaterial({ color: h.skin });
-    const hairMat = new THREE.MeshLambertMaterial({ color: h.hair });
-
-    const torso = new THREE.Mesh(worldGeoCache.box, suitMat);
-    torso.scale.set(0.85 * scaleBody, 1.05 * scaleBody, 0.52 * scaleBody);
-    torso.position.y = 1.45 * scaleBody;
-    heroGroup.add(torso);
-
-    const emblem = new THREE.Mesh(worldGeoCache.oct, accMat);
-    emblem.scale.set(0.32, 0.32, 0.14);
-    emblem.position.set(0, 1.55 * scaleBody, -0.28 * scaleBody);
-    heroGroup.add(emblem);
-
-    const head = new THREE.Mesh(worldGeoCache.sph, h.style === 'ant' ? suitMat : skinMat);
-    head.scale.set(0.56 * scaleBody, 0.62 * scaleBody, 0.56 * scaleBody);
-    head.position.y = 2.28 * scaleBody;
-    heroGroup.add(head);
-
-    const hair = new THREE.Mesh(worldGeoCache.sph, h.style === 'ant' ? accMat : hairMat);
-    hair.scale.set(0.6 * scaleBody, 0.38 * scaleBody, 0.6 * scaleBody);
-    hair.position.set(0, 2.46 * scaleBody, 0.04);
-    heroGroup.add(hair);
-
-    const legL = new THREE.Mesh(worldGeoCache.box, isTitan ? accMat : suitMat);
-    legL.scale.set(0.3 * scaleBody, 0.9 * scaleBody, 0.32 * scaleBody);
-    legL.position.set(-0.22 * scaleBody, 0.45 * scaleBody, 0);
-    const legR = legL.clone(); legR.position.x = 0.22 * scaleBody;
-    heroGroup.add(legL, legR);
-
-    const armL = new THREE.Mesh(worldGeoCache.box, isTitan ? skinMat : suitMat);
-    armL.scale.set(0.24 * scaleBody, 0.85 * scaleBody, 0.26 * scaleBody);
-    armL.position.set(-0.56 * scaleBody, 1.42 * scaleBody, 0);
-    const armR = armL.clone(); armR.position.x = 0.56 * scaleBody;
-    heroGroup.add(armL, armR);
-    heroParts = { torso, head, legL, legR, armL, armR };
-
-    if (h.style === 'titan') {
-      const hornMat = new THREE.MeshLambertMaterial({ color: 0xe5e7eb });
-      const hL = new THREE.Mesh(worldGeoCache.cone, hornMat);
-      hL.scale.set(0.18, 0.42, 0.18); hL.position.set(-0.34, 2.65 * scaleBody, 0); hL.rotation.z = 0.6;
-      const hR = hL.clone(); hR.position.x = 0.34; hR.rotation.z = -0.6;
-      heroGroup.add(hL, hR);
-    } else if (h.style === 'shield') {
-      const sh = new THREE.Mesh(worldGeoCache.torus, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-      sh.scale.set(0.85, 0.85, 0.25); sh.position.set(0.68, 1.38, -0.2);
-      heroGroup.add(sh); heroParts.watchShield = sh;
-    } else if (h.style === 'wings' || h.style === 'butterfly') {
-      const wMat = new THREE.MeshBasicMaterial({ color: h.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
-      const wL = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.15), wMat);
-      wL.position.set(-0.95, 1.65, 0.32); wL.rotation.y = 0.35;
-      const wR = wL.clone(); wR.position.x = 0.95; wR.rotation.y = -0.35;
-      heroGroup.add(wL, wR); heroParts.wingL = wL; heroParts.wingR = wR;
-    } else if (h.style === 'shell') {
-      const shBack = new THREE.Mesh(worldGeoCache.sph, new THREE.MeshLambertMaterial({ color: 0x16a34a, emissive: 0x14532d }));
-      shBack.scale.set(0.95, 1.15, 0.55); shBack.position.set(0, 1.48, 0.34);
-      heroGroup.add(shBack);
-      const ball = new THREE.Mesh(worldGeoCache.sph, new THREE.MeshLambertMaterial({ color: 0x22c55e, emissive: 0x15803d }));
-      ball.scale.set(1.4, 1.4, 1.4); ball.position.y = 1.05; ball.visible = false;
-      heroGroup.add(ball); heroParts.shellBall = ball;
-    } else if (h.style === 'crow') {
-      const cape = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.55), new THREE.MeshLambertMaterial({ color: 0x090d16, side: THREE.DoubleSide }));
-      cape.position.set(0, 1.25, 0.34); cape.rotation.x = 0.2;
-      heroGroup.add(cape); heroParts.cape = cape;
-    } else if (h.style === 'ant') {
-      const antMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-      const aL = new THREE.Mesh(worldGeoCache.cyl, antMat);
-      aL.scale.set(0.06, 0.5, 0.06); aL.position.set(-0.18, 2.75, 0); aL.rotation.z = 0.35;
-      const aR = aL.clone(); aR.position.x = 0.18; aR.rotation.z = -0.35;
-      heroGroup.add(aL, aR);
-    } else if (h.style === 'stealth') {
-      const hairBack = new THREE.Mesh(worldGeoCache.box, new THREE.MeshLambertMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.35 }));
-      hairBack.scale.set(0.55, 0.8, 0.2); hairBack.position.set(0, 2.0, 0.32);
-      heroGroup.add(hairBack);
+      global.addEventListener('resize', () => this._onResize());
     }
 
-    heroAura = new THREE.Mesh(worldGeoCache.torus, new THREE.MeshBasicMaterial({ color: h.color, transparent: true, opacity: 0.85 }));
-    heroAura.rotation.x = Math.PI / 2;
-    heroAura.scale.set(1.5, 1.5, 1.5);
-    heroAura.position.y = 0.18;
-    heroAura.visible = false;
-    heroGroup.add(heroAura);
-
-    heroShieldMesh = new THREE.Mesh(worldGeoCache.sph, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, wireframe: true }));
-    heroShieldMesh.scale.set(2.5, 3.0, 2.5);
-    heroShieldMesh.position.y = 1.4;
-    heroShieldMesh.visible = false;
-    heroGroup.add(heroShieldMesh);
-
-    heroGroup.position.set(run.x, run.y, 0);
-    scene.add(heroGroup);
-  }
-
-  function buildBoss3D() {
-    if (!use3D) return;
-    bossGroup = new THREE.Group();
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
-    const goldMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.3 });
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0x4b5563 });
-    const body = new THREE.Mesh(worldGeoCache.box, darkMat); body.scale.set(2.2, 2.6, 1.4); body.position.y = 2.6;
-    const chest = new THREE.Mesh(worldGeoCache.box, goldMat); chest.scale.set(2.3, 0.5, 1.5); chest.position.y = 3.2;
-    const head = new THREE.Mesh(worldGeoCache.sph, skinMat); head.scale.set(1.15, 1.25, 1.15); head.position.y = 4.55;
-    const hL = new THREE.Mesh(worldGeoCache.cone, goldMat); hL.scale.set(0.35, 0.9, 0.35); hL.position.set(-0.75, 5.2, 0); hL.rotation.z = 0.7;
-    const hR = hL.clone(); hR.position.x = 0.75; hR.rotation.z = -0.7;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-    const eL = new THREE.Mesh(worldGeoCache.sph, eyeMat); eL.scale.set(0.22, 0.16, 0.2); eL.position.set(-0.24, 4.65, 0.52);
-    const eR = eL.clone(); eR.position.x = 0.24;
-    bossGroup.add(body, chest, head, hL, hR, eL, eR);
-    bossGroup.visible = false;
-    scene.add(bossGroup);
-  }
-
-  function applyWorldTheme(wIdx) {
-    const w = D.WORLDS[wIdx % D.WORLDS.length];
-    $('hudWorldBadge').textContent = `${w.icon} ${L(w.name)}`;
-    $('bannerWorldTag').textContent = `${w.icon} ${L(w.name)}`;
-    if (mode === 'playing') SFX.setZoneMusic(w.musicMode, run.speed / 24);
-    if (!use3D || !scene) return;
-
-    scene.background = new THREE.Color(w.skyTop);
-    scene.fog = new THREE.FogExp2(w.fog, w.id === 'space' ? 0.0085 : 0.0115);
-    groundMesh.material.color.setHex(w.ground);
-    roadMesh.material.color.setHex(w.road);
-    roadLines.forEach((l) => l.material.color.setHex(w.line));
-    dirLight.color.setHex(w.light);
-    starsMesh.visible = (w.id === 'space' || w.id === 'cyber' || w.id === 'megacity');
-
-    scenery.forEach((g) => {
-      const { body, top, seed } = g.userData;
-      body.material.color.setHex(w.propA);
-      top.material.color.setHex(w.propB);
-      if (w.id === 'village') {
-        const isTree = seed > 0.45;
-        body.scale.set(isTree ? 0.65 : 3.2, isTree ? 3.2 : 2.4, isTree ? 0.65 : 3.0);
-        body.position.y = body.scale.y / 2;
-        top.scale.set(isTree ? 2.6 : 3.6, isTree ? 3.4 : 1.7, isTree ? 2.6 : 3.6);
-        top.position.y = body.scale.y + top.scale.y * 0.4;
-        body.material.color.setHex(isTree ? 0x713f12 : 0xd97706);
-        top.material.color.setHex(isTree ? 0x15803d : 0xb45309);
-      } else if (w.id === 'space') {
-        const hY = 3 + seed * 12;
-        body.scale.set(1.6 + seed * 2, 1.6 + seed * 2, 1.6 + seed * 2);
-        body.position.y = hY;
-        top.scale.set(2.4 + seed * 2.5, 0.3, 2.4 + seed * 2.5);
-        top.position.y = hY;
-      } else if (w.id === 'cyber' || w.id === 'megacity' || w.id === 'global') {
-        const bh = 6 + seed * 14;
-        body.scale.set(3.4, bh, 3.4);
-        body.position.y = bh / 2;
-        top.scale.set(3.6, 0.6, 3.6);
-        top.position.y = bh + 0.3;
-      } else {
-        const bh = 3.2 + seed * 3.5;
-        body.scale.set(3.2, bh, 3.2);
-        body.position.y = bh / 2;
-        top.scale.set(3.5, 0.5, 3.5);
-        top.position.y = bh + 0.25;
-      }
-    });
-  }
-
-  function createEntityMesh(ent) {
-    if (!use3D) return null;
-    const g = new THREE.Group();
-    if (ent.kind === 'coin') {
-      const m = new THREE.Mesh(worldGeoCache.cyl, new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.45 }));
-      m.rotation.z = Math.PI / 2; m.scale.set(0.68, 0.16, 0.68);
-      g.add(m);
-    } else if (ent.kind === 'diamond') {
-      const m = new THREE.Mesh(worldGeoCache.oct, new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6 }));
-      m.scale.set(0.95, 1.35, 0.95);
-      g.add(m);
-    } else if (ent.kind === 'gem') {
-      const m = new THREE.Mesh(worldGeoCache.oct, new THREE.MeshBasicMaterial({ color: ent.colorHex }));
-      m.scale.set(1.2, 1.45, 1.2);
-      const r = new THREE.Mesh(worldGeoCache.torus, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      r.scale.set(0.85, 0.85, 0.85);
-      g.add(m, r);
-    } else if (ent.kind === 'astra') {
-      const m = new THREE.Mesh(worldGeoCache.torus, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-      m.scale.set(1.05, 1.05, 1.05);
-      const core = new THREE.Mesh(worldGeoCache.oct, new THREE.MeshBasicMaterial({ color: ent.colorHex }));
-      core.scale.set(0.85, 0.85, 0.85);
-      g.add(m, core);
-    } else if (ent.kind === 'barrier') {
-      const mat = new THREE.MeshLambertMaterial({ color: ent.high ? 0x0ea5e9 : 0xf97316 });
-      const b = new THREE.Mesh(worldGeoCache.box, mat);
-      if (ent.high) {
-        b.scale.set(2.2, 0.85, 0.55); b.position.y = 2.05;
-        const pL = new THREE.Mesh(worldGeoCache.box, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-        pL.scale.set(0.22, 2.5, 0.35); pL.position.set(-1.05, 1.25, 0);
-        const pR = pL.clone(); pR.position.x = 1.05;
-        g.add(b, pL, pR);
-      } else {
-        b.scale.set(2.1, 1.15, 0.75); b.position.y = 0.58;
-        g.add(b);
-      }
-    } else if (ent.kind === 'enemy') {
-      const ed = D.ENEMIES[ent.enemyKey];
-      const m1 = new THREE.MeshLambertMaterial({ color: ed.color });
-      const m2 = new THREE.MeshBasicMaterial({ color: ed.accent });
-      if (ent.enemyKey === 'chhaya_eye' || ent.enemyKey === 'gravity_orb') {
-        const orb = new THREE.Mesh(worldGeoCache.sph, m1); orb.scale.set(1.4, 1.4, 1.4); orb.position.y = 1.75;
-        const ring = new THREE.Mesh(worldGeoCache.torus, m2); ring.scale.set(1.4, 1.4, 1.4); ring.position.y = 1.75;
-        g.add(orb, ring);
-      } else if (ent.enemyKey === 'dank_swarm') {
-        for (const ox of [-0.55, 0, 0.55]) {
-          const wasp = new THREE.Mesh(worldGeoCache.cone, m2);
-          wasp.scale.set(0.45, 0.75, 0.45); wasp.rotation.x = Math.PI / 2; wasp.position.set(ox, 1.9 + Math.abs(ox) * 0.4, 0);
-          g.add(wasp);
-        }
-      } else {
-        const sc = ed.hp > 1 ? 1.35 : 1.0;
-        const body = new THREE.Mesh(worldGeoCache.box, m1); body.scale.set(1.0 * sc, 1.35 * sc, 0.85 * sc); body.position.y = 0.9 * sc;
-        const head = new THREE.Mesh(ed.kind === 'alien' ? worldGeoCache.oct : worldGeoCache.sph, m2);
-        head.scale.set(0.68 * sc, 0.68 * sc, 0.68 * sc); head.position.y = 1.95 * sc;
-        g.add(body, head);
-      }
-    } else if (ent.kind === 'bossOrb') {
-      const m = new THREE.Mesh(worldGeoCache.sph, new THREE.MeshBasicMaterial({ color: ent.counter ? 0x38bdf8 : 0xef4444 }));
-      m.scale.set(1.25, 1.25, 1.25); m.position.y = 1.2;
-      g.add(m);
-    } else if (ent.kind === 'proj') {
-      const m = new THREE.Mesh(worldGeoCache.torus, new THREE.MeshBasicMaterial({ color: ent.colorHex || 0xfacc15 }));
-      m.rotation.x = Math.PI / 2; m.scale.set(1.6, 1.6, 0.7); m.position.y = 1.4;
-      g.add(m);
-    }
-    g.position.set(ent.x, ent.y, ent.z);
-    scene.add(g);
-    return g;
-  }
-
-  function spawnBurst(x, y, z, colorHex, count = 10) {
-    if (!use3D) return;
-    const lim = activeQuality === 'low' ? Math.min(4, count) : count;
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-    for (let i = 0; i < lim; i++) {
-      const m = new THREE.Mesh(worldGeoCache.box, mat);
-      m.scale.set(0.22, 0.22, 0.22);
-      m.position.set(x, y, z);
-      scene.add(m);
-      particles.push({ mesh: m, vx: (Math.random() - 0.5) * 9, vy: 2 + Math.random() * 6, vz: (Math.random() - 0.5) * 9, life: 0.48 });
-    }
-  }
-
-  function clearEntities() {
-    entities.forEach((e) => { if (e.mesh && scene) scene.remove(e.mesh); });
-    entities = [];
-    particles.forEach((p) => { if (p.mesh && scene) scene.remove(p.mesh); });
-    particles = [];
-    if (bossGroup) bossGroup.visible = false;
-    if (portalRing) portalRing.visible = false;
-  }
-
-  // =========================================================
-  // GAMEPLAY SPAWNERS, POWERS, ASTRAS & MWOSA BOSS
-  // =========================================================
-  function addEntity(obj) {
-    obj.mesh = createEntityMesh(obj);
-    entities.push(obj);
-  }
-
-  function spawnWave() {
-    const w = D.WORLDS[run.worldIdx % D.WORLDS.length];
-    const zStart = -115;
-
-    if (run.activeEvent === 'gold') {
-      const ln = Math.floor(Math.random() * 3);
-      for (let k = 0; k < 5; k++) {
-        addEntity({ kind: k === 4 ? 'diamond' : 'coin', lane: ln, x: LANES[ln], y: 1.0, z: zStart - k * 3.4 });
-      }
-      return;
+    _onResize() {
+      const w = global.innerWidth;
+      const h = global.innerHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h, false);
     }
 
-    const freeLane = Math.floor(Math.random() * 3);
-    const numHazards = (run.activeEvent === 'swarm' || Math.random() < 0.42) ? 2 : 1;
+    /* ---------------- HERO SELECTION ---------------- */
+    setHero(heroId) {
+      const data = ASTRA_DATA.getHero(heroId);
+      this.selectedHeroId = data.id;
+      localStorage.setItem('astra_v2_hero', data.id);
 
-    for (let i = 0; i < 3; i++) {
-      if (i === freeLane) continue;
-      if (numHazards === 1 && Math.random() < 0.5 && i !== (freeLane + 1) % 3) continue;
+      if (this.heroObj && this.heroObj.group) {
+        this.scene.remove(this.heroObj.group);
+      }
+      this.heroObj = AstraTextures.buildHeroMesh(data);
+      this.heroObj.group.position.set(this.playerX, this.playerY, 0);
+      this.scene.add(this.heroObj.group);
+      return data;
+    }
 
-      if (Math.random() < 0.62) {
-        const key = w.enemies[Math.floor(Math.random() * w.enemies.length)];
-        const ed = D.ENEMIES[key];
-        addEntity({
-          kind: 'enemy', enemyKey: key, hp: ed.hp,
-          lane: i, x: LANES[i], y: 0, z: zStart - Math.random() * 6,
-          behavior: ed.behavior, phase: Math.random() * 6, blinked: false, nearMissed: false
-        });
-      } else {
-        const high = Math.random() < 0.42;
-        addEntity({ kind: 'barrier', high, lane: i, x: LANES[i], y: 0, z: zStart, nearMissed: false });
+    /* ---------------- WORLD SWITCH & LIGHTING ---------------- */
+    _applyWorld(idx, announce) {
+      this.worldIndex = idx;
+      this.currentWorld = ASTRA_DATA.getWorldByIndex(idx);
+      const w = this.currentWorld;
+      const L = w.lighting;
+
+      const isMidnight = global.AstraV2 && AstraV2.isMidnightActive();
+      const isBattery = global.AstraV2 && AstraV2.isBatteryAlertActive();
+
+      // Road & Sky Procedural HD Textures
+      this.roadMat.map = AstraTextures.getRoadTexture(w.road);
+      this.roadMat.needsUpdate = true;
+
+      this.skyMesh.material.map = AstraTextures.getSkyTexture(w);
+      this.skyMesh.material.color.set(isMidnight ? '#4A5578' : (isBattery ? '#994444' : '#FFFFFF'));
+      this.skyMesh.material.needsUpdate = true;
+
+      // Natural Lighting (Neon strictly limited to Cyber City / subtle AI)
+      this.scene.fog.color.set(isMidnight ? '#090D1A' : (isBattery ? '#2B0D12' : L.fogColor));
+      this.scene.fog.density = isMidnight ? L.fogDensity * 1.25 : L.fogDensity;
+
+      this.ambientLight.color.set(L.ambientColor);
+      this.ambientLight.intensity = isMidnight ? L.ambientIntensity * 0.65 : L.ambientIntensity;
+      this.sunLight.color.set(L.sunColor);
+      this.sunLight.intensity = isMidnight ? L.sunIntensity * 0.58 : L.sunIntensity;
+      this.rimLight.color.set(isBattery ? '#FF3B30' : L.rimColor);
+      this.rimLight.intensity = L.rimIntensity;
+
+      if (global.AstraSound) {
+        AstraSound.setWorldTheme(w.audioTheme);
+      }
+
+      // Render Permadeath Scars for this world
+      this._refreshScars(w.id);
+
+      if (announce && this.ui.onWorldChange) {
+        const split = global.AstraV2 ? AstraV2.recordWorldSplit(w.id) : null;
+        this.ui.onWorldChange(w, split);
       }
     }
 
-    const lootRoll = Math.random();
-    if (lootRoll < 0.11 && run.gems.size < 6) {
-      const missing = D.GEMS.filter((g) => !run.gems.has(g.id));
-      const gPick = missing[Math.floor(Math.random() * missing.length)];
-      addEntity({ kind: 'gem', gem: gPick, colorHex: parseInt(gPick.color.slice(1), 16), lane: freeLane, x: LANES[freeLane], y: 1.25, z: zStart - 3 });
-    } else if (lootRoll < 0.25) {
-      const aPick = D.ASTRAS[Math.floor(Math.random() * D.ASTRAS.length)];
-      addEntity({ kind: 'astra', astra: aPick, colorHex: parseInt(aPick.color.slice(1), 16), lane: freeLane, x: LANES[freeLane], y: 1.3, z: zStart - 3 });
-    } else {
-      for (let k = 0; k < 4; k++) {
-        addEntity({ kind: (k === 3 && Math.random() < 0.25) ? 'diamond' : 'coin', lane: freeLane, x: LANES[freeLane], y: 1.0, z: zStart - k * 3.5 });
-      }
-    }
-  }
-
-  function startBossPhase() {
-    const maxHp = 6 + Math.floor(run.dist / 900) * 2;
-    run.boss = { hp: maxHp, maxHp, z: -26, lane: 1, x: 0, atkTimer: 1.5 };
-    if (bossGroup) { bossGroup.visible = true; bossGroup.position.set(0, 1.5, -26); }
-    $('bossBarWrap').style.display = 'flex';
-    updateBossBar();
-    SFX.play('bossIntro');
-    const lines = D.MWOSA.lines.enter[save.lang] || D.MWOSA.lines.enter.en;
-    const line = lines[Math.floor(Math.random() * lines.length)];
-    showShout(`😈 ${line}`, 2200, '#fb7185');
-    SFX.speak(line, save.lang, 'mwosa');
-  }
-
-  function damageBoss(dmg = 1) {
-    if (!run.boss) return;
-    run.boss.hp = Math.max(0, run.boss.hp - dmg);
-    SFX.play('bossHit');
-    run.shake = 0.35;
-    spawnBurst(run.boss.x, 3, run.boss.z, 0xfacc15, 14);
-    updateBossBar();
-    if (run.boss.hp <= 0) {
-      const rLines = D.MWOSA.lines.retreat[save.lang] || D.MWOSA.lines.retreat.en;
-      const line = rLines[Math.floor(Math.random() * rLines.length)];
-      showShout(`😈 ${line} (+5💎 +100🪙)`, 2400, '#38bdf8');
-      SFX.speak(line, save.lang, 'mwosa');
-      SFX.play('diamond');
-      run.dia += 5;
-      run.gold += 100;
-      run.score += 650;
-      run.boss = null;
-      run.nextBossTime = run.elapsed + 68;
-      if (bossGroup) bossGroup.visible = false;
-      $('bossBarWrap').style.display = 'none';
-    }
-  }
-
-  function updateBossBar() {
-    if (!run.boss) return;
-    const pct = Math.round((run.boss.hp / run.boss.maxHp) * 100);
-    $('bossFill').style.width = pct + '%';
-    $('bossHpTxt').textContent = pct + '%';
-  }
-
-  function activateHeroPower() {
-    if (mode !== 'playing' || run.powerCd > 0) return;
-    const h = getHero(run.heroId);
-    const lv = save.heroLevels[h.id] || 1;
-    const bonus = (lv - 1) * 0.45;
-    const baseDur = h.stats.shieldSec || h.stats.rageSec || h.stats.flySec || h.stats.dashSec || h.stats.shellSec || h.stats.sonicSec || h.stats.swarmSec || 6.5;
-    run.powerActive = baseDur + bonus;
-    run.powerCd = Math.max(5.5, h.stats.cd - (lv - 1) * 0.35);
-    run.shake = 0.25;
-    SFX.play(h.sfx);
-    showShout(`⚡ ${L(h.shout)}`, 1500, '#facc15');
-    SFX.speak(L(h.shout), save.lang, h.id);
-
-    if (h.style === 'shield') run.shieldTime = Math.max(run.shieldTime, run.powerActive);
-    if (h.style === 'stealth') run.magnetTime = Math.max(run.magnetTime, run.powerActive);
-    if (h.style === 'butterfly') run.charmTime = Math.max(run.charmTime, run.powerActive);
-
-    addEntity({ kind: 'proj', x: run.x, y: 1.2, z: -2, lane: run.lane, colorHex: h.color, radius: h.style === 'crow' ? 6.5 : 3.2, dmg: 2 });
-    if (run.boss) damageBoss(2);
-    spawnBurst(run.x, 1.5, 0, h.color, 14);
-  }
-
-  function activateAstra() {
-    if (mode !== 'playing' || !run.heldAstra || run.astraCd > 0) return;
-    const a = run.heldAstra;
-    const h = getHero(run.heroId);
-    const isCombo = h.comboAstra === a.id;
-    run.astraCd = 4.5;
-    run.shake = 0.4;
-    SFX.play(a.sfx);
-    showShout(`${a.icon} ${L(a.name)}${isCombo ? ' — MEGA COMBO!' : '!'}`, 1700, a.color);
-    SFX.speak(L(a.name), save.lang);
-
-    const col = parseInt(a.color.slice(1), 16);
-    if (a.effect === 'charm') {
-      run.charmTime = Math.max(run.charmTime, isCombo ? 8 : 5.5);
-    } else if (a.effect === 'slow') {
-      run.slowTime = Math.max(run.slowTime, isCombo ? 7.5 : 5.5);
-      run.magnetTime = Math.max(run.magnetTime, 5.5);
-    } else {
-      const wide = ['pierce', 'quake', 'push', 'thunder', 'arrows'].includes(a.effect);
-      addEntity({ kind: 'proj', x: wide ? 0 : run.x, y: 1.4, z: -2, lane: run.lane, colorHex: col, radius: wide ? 8.0 : 3.8, dmg: isCombo ? 4 : 2 });
-    }
-    if (run.boss) damageBoss(isCombo ? 3 : 2);
-    if (isCombo) run.score += 250;
-    spawnBurst(run.x, 1.8, -1, col, 18);
-  }
-
-  function triggerPortalWorld(nextIdx) {
-    run.worldIdx = ((nextIdx % D.WORLDS.length) + D.WORLDS.length) % D.WORLDS.length;
-    run.invulnTime = Math.max(run.invulnTime, 1.8);
-    if (portalRing) { portalRing.visible = true; portalRing.position.set(0, 2.6, -24); }
-    SFX.play('portal');
-    const w = D.WORLDS[run.worldIdx];
-    showShout(`${T('portalOpen')}${w.icon} ${L(w.name)}`, 1900, '#38bdf8');
-    applyWorldTheme(run.worldIdx);
-  }
-
-  function collectGem(gem) {
-    SFX.play('gem');
-    run.gems.add(gem.id);
-    addMissionProgress('gem', 1);
-    run.score += 180;
-    if (gem.id === 'kaal') run.slowTime = Math.max(run.slowTime, 6);
-    if (gem.id === 'vayu') run.magnetTime = Math.max(run.magnetTime, 8);
-    if (gem.id === 'kavach') run.shieldTime = Math.max(run.shieldTime, 8);
-    if (gem.id === 'maya') run.charmTime = Math.max(run.charmTime, 6);
-    if (gem.id === 'agni' || gem.id === 'brahmand') {
-      addEntity({ kind: 'proj', x: 0, y: 1.4, z: -2, lane: 1, colorHex: 0xfacc15, radius: 9, dmg: 3 });
-      if (run.boss) damageBoss(2);
-    }
-    showShout(`${gem.icon} ${L(gem.name)}! (${run.gems.size}/6)`, 1500, gem.color);
-
-    if (run.gems.size >= 6) {
-      run.gems.clear();
-      run.overdriveTime = 15;
-      run.magnetTime = Math.max(run.magnetTime, 15);
-      run.shieldTime = Math.max(run.shieldTime, 15);
-      SFX.play('overdrive');
-      showShout(T('overdrive'), 2500, '#fde047');
-    }
-    renderGemBar();
-  }
-
-  function addMissionProgress(type, amt) {
-    const m = MISSIONS[run.missionIdx % MISSIONS.length];
-    if (m.type !== type) return;
-    run.missionProg = type === 'dist' ? amt : (run.missionProg + amt);
-    if (run.missionProg >= m.target) {
-      run.gold += m.rewardGold;
-      run.dia += m.rewardDia;
-      run.score += 300;
-      SFX.play('diamond');
-      showShout(`🎯 MISSION CLEAR! +${m.rewardGold}🪙 +${m.rewardDia}💎`, 1800, '#4ade80');
-      run.missionIdx++;
-      run.missionProg = 0;
-    }
-  }
-
-  function handlePlayerHit(ent) {
-    const h = getHero(run.heroId);
-    const smasher = run.overdriveTime > 0 || (run.powerActive > 0 && ['titan', 'shell', 'shield', 'stealth'].includes(h.style));
-    if (smasher || run.charmTime > 0) {
-      if (ent) destroyEnemy(ent, true);
-      return;
-    }
-    if (run.shieldTime > 0) {
-      run.shieldTime = 0;
-      run.invulnTime = 1.6;
-      run.shake = 0.35;
-      SFX.play('shield');
-      showShout('🛡️ SHIELD SAVED!', 1200, '#38bdf8');
-      if (ent) destroyEnemy(ent, false);
-      return;
-    }
-    if (run.invulnTime > 0) return;
-
-    SFX.play('hit');
-    run.shake = 0.55;
-    endGame();
-  }
-
-  function destroyEnemy(ent, reward = true) {
-    ent.dead = true;
-    if (ent.mesh && scene) scene.remove(ent.mesh);
-    spawnBurst(ent.x, 1.4, ent.z, 0xf97316, 10);
-    if (reward && ent.kind === 'enemy') {
-      const ed = D.ENEMIES[ent.enemyKey];
-      const mult = run.overdriveTime > 0 ? 10 : run.combo;
-      run.gold += Math.min(80, ed?.gold || 10);
-      run.score += 65 * mult;
-      run.kills++;
-      run.combo = Math.min(10, run.combo + 1);
-      run.comboTimer = 4.2;
-      addMissionProgress('kill', 1);
-      SFX.play('combo');
-    }
-  }
-
-  // =========================================================
-  // CONTROLS (MOBILE REELS SWIPE + PC KEYBOARD + BELT)
-  // =========================================================
-  function moveLane(dir) {
-    if (mode !== 'playing') return;
-    const next = Math.max(0, Math.min(2, run.lane + dir));
-    if (next !== run.lane) { run.lane = next; SFX.play('swipe'); }
-  }
-  function doJump() {
-    if (mode !== 'playing') return;
-    const h = getHero(run.heroId);
-    if (run.y <= 0.08) { run.vy = 13.8 * (h.stats.jump || 1); run.sliding = 0; SFX.play('jump'); }
-  }
-  function doSlide() {
-    if (mode !== 'playing') return;
-    if (run.y > 0.2) run.vy = -22;
-    run.sliding = 0.65;
-    SFX.play('slide');
-  }
-
-  let touchX = 0, touchY = 0, touchActive = false;
-  $('stageWrap').addEventListener('pointerdown', (e) => {
-    if (mode !== 'playing') return;
-    touchActive = true; touchX = e.clientX; touchY = e.clientY;
-  });
-  $('stageWrap').addEventListener('pointermove', (e) => {
-    if (!touchActive || mode !== 'playing') return;
-    const dx = e.clientX - touchX, dy = e.clientY - touchY;
-    if (Math.hypot(dx, dy) < 28) return;
-    if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
-    else if (dy < 0) doJump();
-    else doSlide();
-    touchActive = false;
-  });
-  $('stageWrap').addEventListener('pointerup', () => { touchActive = false; });
-
-  let lastTap = 0;
-  $('stageWrap').addEventListener('click', () => {
-    if (mode !== 'playing') return;
-    const now = Date.now();
-    if (now - lastTap < 270) useBeltItem('shield');
-    lastTap = now;
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (mode !== 'playing') return;
-    const k = e.key.toLowerCase();
-    if (k === 'arrowleft' || k === 'a') moveLane(-1);
-    else if (k === 'arrowright' || k === 'd') moveLane(1);
-    else if (k === 'arrowup' || k === 'w' || k === ' ') { e.preventDefault(); doJump(); }
-    else if (k === 'arrowdown' || k === 's') doSlide();
-    else if (k === 'e' || k === 'shift') activateHeroPower();
-    else if (k === 'q' || k === 'f') activateAstra();
-    else if (k === '1') useBeltItem('shield');
-    else if (k === '2') useBeltItem('magnet');
-    else if (k === 'escape' || k === 'p') pauseGame();
-  });
-
-  function useBeltItem(id) {
-    if (mode !== 'playing') return;
-    if ((save.belt[id] || 0) <= 0) { showShout('Belt Empty! Buy with Free Gold', 1000, '#94a3b8'); return; }
-    save.belt[id]--;
-    persist();
-    if (id === 'shield') {
-      run.shieldTime = Math.max(run.shieldTime, 12);
-      SFX.play('shield');
-      showShout('🛡️ ENERGY SHIELD ON!', 1200, '#38bdf8');
-    } else if (id === 'magnet') {
-      run.magnetTime = Math.max(run.magnetTime, 12);
-      SFX.play('combo');
-      showShout('🧲 MEGA MAGNET ON!', 1200, '#facc15');
-    }
-    updateBeltUI();
-  }
-
-  // =========================================================
-  // MAIN GAME LOOP + AUTO-FPS GUARD + 2.5D FALLBACK
-  // =========================================================
-  let lastTs = 0, fpsFrames = 0, fpsTime = 0;
-
-  function stepGame(dt) {
-    const h = getHero(run.heroId);
-    const timeScale = run.slowTime > 0 ? 0.55 : 1.0;
-    const gdt = dt * timeScale;
-    run.elapsed += dt;
-
-    const targetSpeed = Math.min(52, (24 + run.dist * 0.0065) * (h.stats.speed || 1) * (run.overdriveTime > 0 ? 1.25 : 1));
-    run.speed += (targetSpeed - run.speed) * Math.min(1, dt * 2);
-
-    const dz = run.speed * gdt;
-    run.dist += dz * 0.48;
-    run.score += dz * (run.overdriveTime > 0 ? 4.5 : 1.2) * (1 + (run.combo - 1) * 0.15);
-    addMissionProgress('dist', Math.floor(run.dist));
-
-    if (run.sliding > 0) run.sliding = Math.max(0, run.sliding - dt);
-    if (run.powerActive > 0) run.powerActive = Math.max(0, run.powerActive - dt);
-    if (run.powerCd > 0) run.powerCd = Math.max(0, run.powerCd - dt);
-    if (run.astraCd > 0) run.astraCd = Math.max(0, run.astraCd - dt);
-    if (run.shieldTime > 0) run.shieldTime = Math.max(0, run.shieldTime - dt);
-    if (run.magnetTime > 0) run.magnetTime = Math.max(0, run.magnetTime - dt);
-    if (run.slowTime > 0) run.slowTime = Math.max(0, run.slowTime - dt);
-    if (run.charmTime > 0) run.charmTime = Math.max(0, run.charmTime - dt);
-    if (run.overdriveTime > 0) run.overdriveTime = Math.max(0, run.overdriveTime - dt);
-    if (run.invulnTime > 0) run.invulnTime = Math.max(0, run.invulnTime - dt);
-    if (run.shake > 0) run.shake = Math.max(0, run.shake - dt * 1.4);
-    if (run.comboTimer > 0) { run.comboTimer -= dt; if (run.comboTimer <= 0) run.combo = 1; }
-
-    if (run.dist >= run.nextPortalDist) {
-      run.nextPortalDist += 640;
-      triggerPortalWorld(run.worldIdx + 1);
+    _refreshScars(worldId) {
+      this.scarsMeshes.forEach((m) => this.scene.remove(m));
+      this.scarsMeshes = [];
+      if (!global.AstraV2 || !AstraV2.permadeathEnabled) return;
+      const scars = AstraV2.getScarsForWorld(worldId);
+      scars.forEach((s) => {
+        const marker = new THREE.Mesh(
+          new THREE.RingGeometry(0.45, 0.72, 12),
+          new THREE.MeshBasicMaterial({ color: 0xa81824, side: THREE.DoubleSide })
+        );
+        marker.rotation.x = -Math.PI / 2;
+        marker.position.set(LANES[s.l] || 0, 0.05, -25 - (s.d % 80));
+        this.scene.add(marker);
+        this.scarsMeshes.push(marker);
+      });
     }
 
-    run.eventTimer -= dt;
-    if (run.eventTimer <= 0 && !run.boss) {
-      run.eventTimer = 46;
-      run.activeEvent = Math.random() < 0.55 ? 'gold' : 'swarm';
-      run.eventLeft = 9;
-      showShout(run.activeEvent === 'gold' ? '🪙 GOLDEN TREASURE RUSH!' : '👽 ALIEN SWARM ALERT!', 1800, run.activeEvent === 'gold' ? '#facc15' : '#f43f5e');
-    }
-    if (run.eventLeft > 0) { run.eventLeft -= dt; if (run.eventLeft <= 0) run.activeEvent = null; }
+    /* ---------------- CONTROLS (SWIPE + KEYBOARD + BUFFER) ---------------- */
+    _initControls() {
+      let sx = 0;
+      let sy = 0;
+      let activeTouch = false;
 
-    if (!run.boss && run.elapsed >= run.nextBossTime) startBossPhase();
-    if (run.boss) {
-      run.boss.x += (LANES[run.boss.lane] - run.boss.x) * Math.min(1, dt * 4);
-      run.boss.atkTimer -= gdt;
-      if (run.boss.atkTimer <= 0) {
-        run.boss.lane = Math.floor(Math.random() * 3);
-        run.boss.atkTimer = 1.65;
-        const counter = Math.random() < 0.34;
-        addEntity({ kind: 'bossOrb', counter, lane: run.boss.lane, x: LANES[run.boss.lane], y: 1.0, z: run.boss.z + 2 });
-      }
-      if (bossGroup) {
-        bossGroup.position.set(run.boss.x, 1.8 + Math.sin(run.elapsed * 4) * 0.45, run.boss.z);
-        bossGroup.rotation.y = Math.sin(run.elapsed * 2.5) * 0.25;
-      }
-    }
+      this.canvas.addEventListener('touchstart', (e) => {
+        if (this.state !== 'playing') return;
+        const t = e.touches[0];
+        sx = t.clientX;
+        sy = t.clientY;
+        activeTouch = true;
+      }, { passive: true });
 
-    run.x += (LANES[run.lane] - run.x) * Math.min(1, dt * 15);
-    const isFlying = run.overdriveTime > 0 || (run.powerActive > 0 && (h.style === 'wings' || h.style === 'butterfly'));
-    if (isFlying) {
-      run.y += (3.1 - run.y) * Math.min(1, dt * 8);
-      run.vy = 0;
-    } else {
-      run.y += run.vy * dt;
-      run.vy -= 36 * dt;
-      if (run.y < 0) { run.y = 0; run.vy = 0; }
-    }
-
-    run.spawnTimer -= gdt;
-    if (run.spawnTimer <= 0) {
-      spawnWave();
-      run.spawnTimer = Math.max(0.55, 1.25 - run.dist * 0.00012);
-    }
-
-    const isMicro = run.powerActive > 0 && h.style === 'ant';
-    for (let i = entities.length - 1; i >= 0; i--) {
-      const e = entities[i];
-      if (e.dead) { entities.splice(i, 1); continue; }
-
-      if (e.kind === 'proj') {
-        e.z -= 62 * dt;
-        for (const t of entities) {
-          if (t.dead || (t.kind !== 'enemy' && t.kind !== 'barrier')) continue;
-          if (Math.abs(t.z - e.z) < 3.2 && Math.abs(t.x - e.x) < e.radius) destroyEnemy(t, true);
-        }
-        if (e.z < -110) { e.dead = true; if (e.mesh && scene) scene.remove(e.mesh); }
-      } else {
-        e.z += dz * (e.kind === 'bossOrb' ? 1.35 : 1.0);
-
-        if (e.kind === 'enemy' && run.charmTime <= 0) {
-          if (e.behavior === 'zigzag' || e.behavior === 'hop') {
-            e.phase += dt * 4;
-            e.x = LANES[e.lane] + Math.sin(e.phase) * 0.7;
-          } else if (e.behavior === 'blink' && !e.blinked && e.z > -38) {
-            e.blinked = true;
-            e.lane = run.lane;
-            e.x = LANES[e.lane];
-            spawnBurst(e.x, 1.6, e.z, 0xe879f9, 6);
-          } else if (e.behavior === 'pull' && e.z > -22 && e.z < 2) {
-            run.x += (e.x - run.x) * dt * 1.4;
-          }
-        }
-
-        if ((e.kind === 'coin' || e.kind === 'diamond' || e.kind === 'gem') && (run.magnetTime > 0 || run.overdriveTime > 0) && e.z > -28 && e.z < 4) {
-          e.x += (run.x - e.x) * Math.min(1, dt * 12);
-          e.y += (run.y + 1.2 - e.y) * Math.min(1, dt * 12);
-        }
-
-        if (Math.abs(e.z) < 1.35 && Math.abs(e.x - run.x) < 1.25) {
-          if (e.kind === 'coin') {
-            const addG = run.overdriveTime > 0 ? 10 : 1;
-            run.gold += addG; run.score += 12 * addG;
-            addMissionProgress('gold', addG);
-            SFX.play('coin');
-            spawnBurst(e.x, e.y, 0, 0xfacc15, 4);
-            e.dead = true; if (e.mesh && scene) scene.remove(e.mesh);
-          } else if (e.kind === 'diamond') {
-            run.dia += 1; run.score += 80;
-            SFX.play('diamond');
-            spawnBurst(e.x, e.y, 0, 0x38bdf8, 6);
-            e.dead = true; if (e.mesh && scene) scene.remove(e.mesh);
-          } else if (e.kind === 'gem') {
-            collectGem(e.gem);
-            e.dead = true; if (e.mesh && scene) scene.remove(e.mesh);
-          } else if (e.kind === 'astra') {
-            run.heldAstra = e.astra;
-            run.astraCd = 0;
-            SFX.play('combo');
-            showShout(`${e.astra.icon} ${L(e.astra.name)} READY!`, 1300, e.astra.color);
-            e.dead = true; if (e.mesh && scene) scene.remove(e.mesh);
-          } else if (e.kind === 'bossOrb') {
-            if (e.counter) { damageBoss(2); showShout('⚡ COUNTER BLAST!', 900, '#38bdf8'); }
-            else handlePlayerHit(e);
-            e.dead = true; if (e.mesh && scene) scene.remove(e.mesh);
-          } else if (e.kind === 'barrier') {
-            const cleared = e.high ? (run.sliding > 0 || isMicro || run.y > 2.8) : (run.y > 1.05);
-            if (!cleared) handlePlayerHit(e);
-          } else if (e.kind === 'enemy') {
-            const flyingOver = run.y > 2.35 && e.behavior !== 'fly';
-            if (!flyingOver) handlePlayerHit(e);
-          }
-        } else if (!e.nearMissed && (e.kind === 'enemy' || e.kind === 'barrier') && e.z > 1.6 && e.z < 3.5 && Math.abs(e.x - run.x) < 2.9) {
-          e.nearMissed = true;
-          run.score += 35 * run.combo;
-          SFX.play('nearMiss');
-        }
-
-        if (e.z > 14) { e.dead = true; if (e.mesh && scene) scene.remove(e.mesh); }
-      }
-
-      if (e.mesh && !e.dead) {
-        e.mesh.position.set(e.x, e.y, e.z);
-        if (['coin', 'diamond', 'gem', 'astra', 'proj'].includes(e.kind)) e.mesh.rotation.y += dt * 4.2;
-      }
-    }
-
-    if (use3D) {
-      roadLines.forEach((l) => { l.position.z += dz; if (l.position.z > 10) l.position.z -= 216; });
-      scenery.forEach((g) => { g.position.z += dz; if (g.position.z > 14) g.position.z -= 187; });
-      if (portalRing && portalRing.visible) {
-        portalRing.position.z += dz * 1.4;
-        portalRing.rotation.z += dt * 6;
-        if (portalRing.position.z > 12) portalRing.visible = false;
-      }
-
-      if (heroGroup) {
-        heroGroup.position.set(run.x, run.y, 0);
-        const hScale = isMicro ? 0.45 : (run.sliding > 0 ? 0.62 : 1.0);
-        heroGroup.scale.set(isMicro ? 0.45 : 1, hScale, isMicro ? 0.45 : 1);
-
-        const swing = Math.sin(run.elapsed * 16) * 0.65;
-        if (heroParts.legL) heroParts.legL.rotation.x = run.y > 0.1 ? 0.3 : swing;
-        if (heroParts.legR) heroParts.legR.rotation.x = run.y > 0.1 ? -0.3 : -swing;
-        if (heroParts.armL) heroParts.armL.rotation.x = -swing * 0.8;
-        if (heroParts.armR) heroParts.armR.rotation.x = swing * 0.8;
-        if (heroParts.wingL) {
-          const fl = Math.sin(run.elapsed * 18) * 0.45;
-          heroParts.wingL.rotation.y = 0.35 + fl;
-          heroParts.wingR.rotation.y = -0.35 - fl;
-        }
-        if (heroParts.watchShield) heroParts.watchShield.rotation.z += dt * 6;
-        if (heroParts.shellBall) {
-          const ballMode = run.powerActive > 0 && h.style === 'shell';
-          heroParts.shellBall.visible = ballMode;
-          heroParts.torso.visible = !ballMode;
-          heroParts.head.visible = !ballMode;
-          if (ballMode) heroParts.shellBall.rotation.x -= dt * 18;
-        }
-        heroAura.visible = run.powerActive > 0 || run.overdriveTime > 0;
-        if (heroAura.visible) heroAura.rotation.z += dt * 8;
-        heroShieldMesh.visible = run.shieldTime > 0 || run.overdriveTime > 0;
-        if (heroShieldMesh.visible) heroShieldMesh.rotation.y += dt * 2.5;
-      }
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life -= dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt;
-        p.mesh.position.z += p.vz * dt;
-        p.vy -= 18 * dt;
-        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
-      }
-
-      const sx = run.shake > 0 ? (Math.random() - 0.5) * run.shake * 0.8 : 0;
-      const sy = run.shake > 0 ? (Math.random() - 0.5) * run.shake * 0.8 : 0;
-      camera.position.x += (run.x * 0.55 + sx - camera.position.x) * Math.min(1, dt * 8);
-      camera.position.y += (5.0 + run.y * 0.42 + sy - camera.position.y) * Math.min(1, dt * 8);
-      camera.lookAt(run.x * 0.25, 1.8 + run.y * 0.25, -16);
-    }
-
-    updateHud();
-  }
-
-  function renderFallback25D() {
-    const W = fbCanvas.width = window.innerWidth;
-    const H = fbCanvas.height = window.innerHeight;
-    const w = D.WORLDS[run.worldIdx % D.WORLDS.length];
-    const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-
-    const grad = fbCtx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, hex(w.skyTop));
-    grad.addColorStop(0.5, hex(w.skyBot));
-    grad.addColorStop(0.51, hex(w.ground));
-    grad.addColorStop(1, '#090d16');
-    fbCtx.fillStyle = grad;
-    fbCtx.fillRect(0, 0, W, H);
-
-    const horY = H * 0.44;
-    fbCtx.fillStyle = hex(w.road);
-    fbCtx.beginPath();
-    fbCtx.moveTo(W * 0.42, horY); fbCtx.lineTo(W * 0.58, horY);
-    fbCtx.lineTo(W * 0.94, H); fbCtx.lineTo(W * 0.06, H);
-    fbCtx.closePath(); fbCtx.fill();
-
-    const proj = (x3, y3, z3) => {
-      const depth = Math.max(2, 12 - z3);
-      const sc = 360 / depth;
-      return { sx: W / 2 + x3 * sc * 0.45, sy: horY + (H * 0.44) * (10 / depth) - y3 * sc * 0.28, sc };
-    };
-
-    const sorted = [...entities].sort((a, b) => a.z - b.z);
-    for (const e of sorted) {
-      if (e.z < -105 || e.z > 8) continue;
-      const p = proj(e.x, e.y, e.z);
-      const rad = Math.max(4, p.sc * 0.22);
-      fbCtx.fillStyle = e.kind === 'coin' ? '#facc15' : e.kind === 'diamond' ? '#38bdf8' : e.kind === 'enemy' ? '#ef4444' : e.kind === 'barrier' ? '#f97316' : '#a855f7';
-      fbCtx.beginPath(); fbCtx.arc(p.sx, p.sy, rad, 0, Math.PI * 2); fbCtx.fill();
-    }
-
-    const hp = proj(run.x, run.y, 0);
-    const hero = getHero(run.heroId);
-    fbCtx.fillStyle = hex(hero.color);
-    fbCtx.fillRect(hp.sx - 20, hp.sy - 56, 40, 56);
-    if (run.shieldTime > 0 || run.overdriveTime > 0) {
-      fbCtx.strokeStyle = '#38bdf8'; fbCtx.lineWidth = 3;
-      fbCtx.beginPath(); fbCtx.arc(hp.sx, hp.sy - 28, 36, 0, Math.PI * 2); fbCtx.stroke();
-    }
-  }
-
-  function animate(ts) {
-    requestAnimationFrame(animate);
-    if (!lastTs) lastTs = ts;
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-
-    if (mode === 'playing') {
-      stepGame(dt);
-      if (save.quality === 'auto' && use3D) {
-        fpsFrames++; fpsTime += dt;
-        if (fpsTime >= 3.0) {
-          const fps = fpsFrames / fpsTime;
-          if (fps < 32 && activeQuality !== 'low') {
-            activeQuality = activeQuality === 'high' ? 'med' : 'low';
-            applyQualitySettings();
-          }
-          fpsFrames = 0; fpsTime = 0;
-        }
-      }
-    } else if (use3D && heroGroup) {
-      heroGroup.rotation.y += dt * 0.7;
-    }
-
-    if (use3D && renderer && scene && camera) renderer.render(scene, camera);
-    else renderFallback25D();
-  }
-
-  // =========================================================
-  // UI RENDERING & NAVIGATION
-  // =========================================================
-  function renderHome() {
-    const h = getHero(save.heroId);
-    const w = D.WORLDS[save.worldIdx % D.WORLDS.length];
-    const lv = save.heroLevels[h.id] || 1;
-    const upgCost = lv * 100;
-
-    $('homeGold').textContent = save.gold;
-    $('homeDia').textContent = save.dia;
-    $('homeBest').textContent = Math.floor(save.best);
-    $('brandSub').textContent = T('brandSub');
-    $('playTxt').textContent = T('play');
-    $('tabHeroes').textContent = T('heroes');
-    $('tabWorlds').textContent = T('worlds');
-    $('tabArmory').textContent = T('armory');
-    $('allFreeNote').textContent = T('allFreeNote');
-    $('autoJourneyNote').textContent = '🌀 ' + T('autoJourney');
-    $('controlsHint').textContent = T('controlsHint');
-
-    $('bannerImg').src = h.img;
-    $('bannerHeroName').textContent = `${L(h.name)} • Lv.${lv}`;
-    $('bannerHeroDesc').textContent = `${L(h.powerName)}: ${L(h.powerDesc)}`;
-    $('bannerRank').textContent = `⭐ ${getRank(save.best)}`;
-    $('bannerWorldTag').textContent = `${w.icon} ${L(w.name)}`;
-    $('bannerModeTag').textContent = use3D ? '3D WebGL' : '2.5D Lite';
-    $('upgLabel').textContent = lv >= 10 ? T('maxed') : T('upgrade');
-    $('upgCost').textContent = lv >= 10 ? 'MAX ★' : `Lv.${lv} → 🪙${upgCost}`;
-
-    $('heroGrid').innerHTML = D.HEROES.map((hr) => {
-      const hLv = save.heroLevels[hr.id] || 1;
-      const sel = hr.id === save.heroId;
-      return `<div class="h-card ${sel ? 'sel' : ''}" data-hid="${hr.id}">
-        <span class="h-lv">Lv.${hLv}</span>
-        <span class="h-free">FREE</span>
-        <img src="${hr.img}" alt="${hr.id}" loading="lazy" />
-        <div class="h-meta">
-          <div class="h-nm">${L(hr.name)}</div>
-          <div class="h-pw">${L(hr.powerName)}</div>
-        </div>
-      </div>`;
-    }).join('');
-    $('heroGrid').querySelectorAll('.h-card').forEach((el) => {
-      el.onclick = () => {
-        save.heroId = el.dataset.hid;
-        persist(); SFX.play('heroSwitch'); buildHero3D(save.heroId); renderHome();
-      };
-    });
-
-    $('worldGrid').innerHTML = D.WORLDS.map((wd, idx) => `
-      <div class="w-card ${idx === save.worldIdx ? 'sel' : ''}" data-wi="${idx}">
-        <div class="w-ic">${wd.icon}</div>
-        <div class="w-nm">${L(wd.name)}</div>
-        <div class="w-sb">${L(wd.sub)}</div>
-      </div>`).join('');
-    $('worldGrid').querySelectorAll('.w-card').forEach((el) => {
-      el.onclick = () => {
-        save.worldIdx = Number(el.dataset.wi);
-        persist(); SFX.play('portal'); applyWorldTheme(save.worldIdx); renderHome();
-      };
-    });
-
-    $('shopGrid').innerHTML = D.SHOP_ITEMS.map((it) => {
-      const owned = save.belt[it.id] || 0;
-      const price = it.costGold > 0 ? `🪙 ${it.costGold}` : `💎 ${it.costDia}`;
-      return `<div class="s-card">
-        <div class="s-top"><span style="font-size:22px">${it.icon}</span><span class="mini-tag">x${owned}</span></div>
-        <strong style="font-size:12.5px">${L(it.name)}</strong>
-        <small style="font-size:10.5px;color:var(--sub)">${L(it.desc)}</small>
-        <button class="s-buy" data-sid="${it.id}">${price}</button>
-      </div>`;
-    }).join('');
-    $('shopGrid').querySelectorAll('.s-buy').forEach((b) => {
-      b.onclick = () => {
-        const it = D.SHOP_ITEMS.find((x) => x.id === b.dataset.sid);
-        if (!it) return;
-        if (it.costGold > 0 && save.gold >= it.costGold) {
-          save.gold -= it.costGold; save.belt[it.id] = (save.belt[it.id] || 0) + 1;
-          SFX.play('coin'); persist(); renderHome();
-        } else if (it.costDia > 0 && save.dia >= it.costDia) {
-          save.dia -= it.costDia; save.belt[it.id] = (save.belt[it.id] || 0) + 1;
-          SFX.play('diamond'); persist(); renderHome();
+      this.canvas.addEventListener('touchend', (e) => {
+        if (!activeTouch || this.state !== 'playing') return;
+        activeTouch = false;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - sx;
+        const dy = t.clientY - sy;
+        if (Math.abs(dx) < 22 && Math.abs(dy) < 22) return;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          this.moveLane(dx > 0 ? 1 : -1);
+        } else if (dy < 0) {
+          this.triggerJump();
         } else {
-          showShout('Play to earn more free Gold / Diamonds!', 1200, '#fb7185');
+          this.triggerSlide();
         }
-      };
-    });
+      }, { passive: true });
 
-    $('astraList').innerHTML = D.ASTRAS.map((a) => `
-      <div class="a-item">
-        <span style="font-size:22px">${a.icon}</span>
-        <div style="min-width:0">
-          <div style="font-size:12px;font-weight:900;color:${a.color}">${L(a.name)}</div>
-          <div style="font-size:10.5px;color:var(--sub);line-height:1.25">${L(a.desc)}</div>
-        </div>
-      </div>`).join('');
-  }
-
-  function renderGemBar() {
-    $('gemBar').innerHTML = D.GEMS.map((g) => `<span class="gem-slot ${run.gems.has(g.id) ? 'on' : ''}" title="${L(g.name)}">${g.icon}</span>`).join('');
-  }
-
-  function updateBeltUI() {
-    $('cntShield').textContent = save.belt.shield || 0;
-    $('cntMagnet').textContent = save.belt.magnet || 0;
-  }
-
-  function updateHud() {
-    $('hudScore').textContent = Math.floor(run.score);
-    $('hudGold').textContent = run.gold;
-    $('hudDia').textContent = run.dia;
-    $('hudDist').textContent = Math.floor(run.dist) + 'm';
-
-    const m = MISSIONS[run.missionIdx % MISSIONS.length];
-    $('hudMission').textContent = `🎯 ${L(m)} (${Math.min(m.target, run.missionProg)}/${m.target})`;
-
-    const cb = $('hudCombo');
-    if (run.combo > 1) { cb.style.display = 'block'; cb.textContent = `×${run.combo} COMBO`; }
-    else cb.style.display = 'none';
-
-    const pb = $('powerBtn'), ab = $('astraBtn');
-    pb.classList.toggle('cooling', run.powerCd > 0);
-    $('powerCd').textContent = Math.ceil(run.powerCd);
-    $('powerLbl').textContent = T('powerReady');
-
-    ab.classList.toggle('cooling', run.astraCd > 0);
-    $('astraCd').textContent = Math.ceil(run.astraCd);
-    $('astraIcon').textContent = run.heldAstra ? run.heldAstra.icon : '🔱';
-    $('astraLbl').textContent = T('astraReady');
-
-    const buffs = [];
-    if (run.overdriveTime > 0) buffs.push(`✨ OVERDRIVE ${Math.ceil(run.overdriveTime)}s`);
-    if (run.powerActive > 0) buffs.push(`⚡ POWER ${Math.ceil(run.powerActive)}s`);
-    if (run.shieldTime > 0) buffs.push(`🛡️ ${Math.ceil(run.shieldTime)}s`);
-    if (run.magnetTime > 0) buffs.push(`🧲 ${Math.ceil(run.magnetTime)}s`);
-    if (run.slowTime > 0) buffs.push(`⏳ SLOW ${Math.ceil(run.slowTime)}s`);
-    if (run.charmTime > 0) buffs.push(`🪈 CHARM ${Math.ceil(run.charmTime)}s`);
-    $('statusStrip').innerHTML = buffs.map((b) => `<span class="buff-pill">${b}</span>`).join('');
-  }
-
-  function startGame() {
-    SFX.unlock();
-    clearEntities();
-    resetRunState();
-    buildHero3D(run.heroId);
-    if (heroGroup) heroGroup.rotation.y = 0;
-    applyWorldTheme(run.worldIdx);
-    renderGemBar();
-    updateBeltUI();
-    $('bossBarWrap').style.display = 'none';
-    $('homeScreen').classList.remove('active');
-    $('hudScreen').classList.add('active');
-    closeAllModals();
-    mode = 'playing';
-    SFX.startMusic(D.WORLDS[run.worldIdx].musicMode);
-    showShout(`${L(getHero(run.heroId).name)} — GO!`, 1300, '#facc15');
-  }
-
-  function pauseGame() {
-    if (mode !== 'playing') return;
-    mode = 'paused';
-    SFX.stopMusic();
-    $('pauseTitle').textContent = T('paused');
-    $('resumeBtn').textContent = '▶ ' + T('resume');
-    $('pauseHeroBtn').textContent = '🦸 ' + T('switchHero');
-    $('pauseWorldBtn').textContent = '🌀 ' + T('switchWorld');
-    $('restartBtn').textContent = '🔄 ' + T('restart');
-    $('homeBtn').textContent = '🏠 ' + T('home');
-    $('pauseModal').classList.add('open');
-  }
-
-  function resumeGame() {
-    closeAllModals();
-    mode = 'playing';
-    lastTs = performance.now();
-    SFX.startMusic(D.WORLDS[run.worldIdx].musicMode);
-  }
-
-  function goHome() {
-    mode = 'home';
-    SFX.stopMusic();
-    clearEntities();
-    closeAllModals();
-    $('hudScreen').classList.remove('active');
-    $('homeScreen').classList.add('active');
-    renderHome();
-  }
-
-  function endGame() {
-    mode = 'gameover';
-    SFX.stopMusic();
-    save.gold += run.gold;
-    save.dia += run.dia;
-    if (run.score > save.best) save.best = Math.floor(run.score);
-    persist();
-
-    $('overTitle').textContent = T('gameOver');
-    $('overRank').textContent = `⭐ ${getRank(save.best)}`;
-    $('ovScore').textContent = Math.floor(run.score);
-    $('ovBest').textContent = Math.floor(save.best);
-    $('ovGold').textContent = '+' + run.gold;
-    $('ovDia').textContent = '+' + run.dia;
-    $('ovScoreLbl').textContent = T('score');
-    $('ovBestLbl').textContent = T('best');
-    $('ovGoldLbl').textContent = T('gold');
-    $('ovDiaLbl').textContent = T('dia');
-    const revBtn = $('reviveBtn');
-    const canRev = !run.revivedOnce && (save.belt.revive || 0) > 0;
-    revBtn.style.display = canRev ? 'block' : 'none';
-    revBtn.textContent = `💫 ${T('reviveBtn')} (x${save.belt.revive || 0})`;
-    $('againBtn').textContent = '▶ ' + T('playAgain');
-    $('overHomeBtn').textContent = '🏠 ' + T('home');
-    $('overModal').classList.add('open');
-  }
-
-  function openSwitchModal(kind) {
-    if (mode === 'playing') { mode = 'paused'; SFX.stopMusic(); }
-    closeAllModals();
-    $('switchTitle').textContent = kind === 'hero' ? '🦸 ' + T('switchHero') : '🌀 ' + T('switchWorld');
-    if (kind === 'hero') {
-      $('switchGrid').innerHTML = D.HEROES.map((hr) => `
-        <button class="q-tile ${hr.id === run.heroId ? 'sel' : ''}" data-id="${hr.id}">
-          <img src="${hr.img}" alt="${hr.id}" />
-          <div><strong style="font-size:12px">${L(hr.name)}</strong><div style="font-size:10px;color:var(--cyan)">${L(hr.powerName)}</div></div>
-        </button>`).join('');
-      $('switchGrid').querySelectorAll('.q-tile').forEach((b) => {
-        b.onclick = () => {
-          run.heroId = b.dataset.id;
-          save.heroId = b.dataset.id;
-          persist();
-          buildHero3D(run.heroId);
-          if (heroGroup) heroGroup.rotation.y = 0;
-          run.invulnTime = 1.4;
-          SFX.play('heroSwitch');
-          showShout(`🦸 ${L(getHero(run.heroId).name)}!`, 1300, '#facc15');
-          resumeGame();
-        };
-      });
-    } else {
-      $('switchGrid').innerHTML = D.WORLDS.map((wd, idx) => `
-        <button class="q-tile ${idx === run.worldIdx ? 'sel' : ''}" data-idx="${idx}">
-          <span style="font-size:24px">${wd.icon}</span>
-          <div><strong style="font-size:12px">${L(wd.name)}</strong><div style="font-size:10px;color:var(--sub)">${L(wd.sub)}</div></div>
-        </button>`).join('');
-      $('switchGrid').querySelectorAll('.q-tile').forEach((b) => {
-        b.onclick = () => { triggerPortalWorld(Number(b.dataset.idx)); resumeGame(); };
+      global.addEventListener('keydown', (e) => {
+        if (this.state !== 'playing') return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.moveLane(-1);
+        else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.moveLane(1);
+        else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+          e.preventDefault();
+          this.triggerJump();
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          this.triggerSlide();
+        } else if (e.code === 'KeyE' || e.code === 'ShiftLeft') {
+          this.triggerPower();
+        } else if (e.code === 'KeyR') {
+          this.triggerRewind();
+        }
       });
     }
-    $('switchModal').classList.add('open');
-  }
 
-  function openSettings() {
-    $('togQualityBtn').textContent = `🎮 ${T('quality')}: ${save.quality.toUpperCase()}`;
-    $('togSfxBtn').textContent = `🔊 ${T('sound')}: ${save.sfx ? 'ON' : 'OFF'}`;
-    $('togMusicBtn').textContent = `🎵 ${T('music')}: ${save.music ? 'ON' : 'OFF'}`;
-    $('togVoiceBtn').textContent = `🗣️ ${T('voice')}: ${save.voice ? 'ON' : 'OFF'}`;
-    $('settingsModal').classList.add('open');
-  }
-
-  function closeAllModals() {
-    ['pauseModal', 'switchModal', 'settingsModal', 'appsModal', 'overModal'].forEach((id) => $(id).classList.remove('open'));
-  }
-
-  $('playBtn').onclick = startGame;
-  $('upgradeBtn').onclick = () => {
-    const lv = save.heroLevels[save.heroId] || 1;
-    if (lv >= 10) return;
-    const cost = lv * 100;
-    if (save.gold < cost) { showShout(`Need ${cost} Gold!`, 1100, '#fb7185'); return; }
-    save.gold -= cost;
-    save.heroLevels[save.heroId] = lv + 1;
-    persist(); SFX.play('diamond');
-    showShout(`⚡ LEVEL ${lv + 1} UPGRADED!`, 1200, '#4ade80');
-    renderHome();
-  };
-
-  document.querySelectorAll('.tab-btn').forEach((b) => {
-    b.onclick = () => {
-      document.querySelectorAll('.tab-btn').forEach((x) => x.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((x) => x.classList.remove('active'));
-      b.classList.add('active');
-      $('panel-' + b.dataset.tab).classList.add('active');
-    };
-  });
-
-  const toggleLang = () => {
-    save.lang = save.lang === 'en' ? 'hi' : 'en';
-    persist(); renderHome();
-    if (mode === 'paused') pauseGame();
-  };
-  $('langBtn').onclick = toggleLang;
-  $('pauseLangBtn').onclick = toggleLang;
-
-  $('settingsBtn').onclick = openSettings;
-  $('pauseSetBtn').onclick = () => { $('pauseModal').classList.remove('open'); openSettings(); };
-  $('closeSettingsBtn').onclick = () => { $('settingsModal').classList.remove('open'); if (mode === 'paused') $('pauseModal').classList.add('open'); };
-
-  $('togQualityBtn').onclick = () => {
-    const order = ['auto', 'high', 'med', 'low'];
-    save.quality = order[(order.indexOf(save.quality) + 1) % order.length];
-    activeQuality = save.quality === 'auto' ? 'high' : save.quality;
-    applyQualitySettings(); persist(); openSettings();
-  };
-  $('togSfxBtn').onclick = () => { save.sfx = !save.sfx; SFX.setSfx(save.sfx); persist(); openSettings(); };
-  $('togMusicBtn').onclick = () => { save.music = !save.music; SFX.setMusic(save.music); persist(); openSettings(); };
-  $('togVoiceBtn').onclick = () => { save.voice = !save.voice; SFX.setVoice(save.voice); persist(); openSettings(); };
-
-  $('powerBtn').onclick = activateHeroPower;
-  $('astraBtn').onclick = activateAstra;
-  $('beltShieldBtn').onclick = () => useBeltItem('shield');
-  $('beltMagnetBtn').onclick = () => useBeltItem('magnet');
-
-  $('pauseBtn').onclick = pauseGame;
-  $('closePauseBtn').onclick = resumeGame;
-  $('resumeBtn').onclick = resumeGame;
-  $('restartBtn').onclick = startGame;
-  $('homeBtn').onclick = goHome;
-  $('overHomeBtn').onclick = goHome;
-  $('againBtn').onclick = startGame;
-  $('reviveBtn').onclick = () => {
-    if ((save.belt.revive || 0) <= 0) return;
-    save.belt.revive--; persist();
-    run.revivedOnce = true;
-    run.invulnTime = 3.0;
-    run.shieldTime = Math.max(run.shieldTime, 5);
-    entities.forEach((e) => { if ((e.kind === 'enemy' || e.kind === 'barrier' || e.kind === 'bossOrb') && e.z > -26) destroyEnemy(e, false); });
-    SFX.play('overdrive');
-    showShout('💫 COSMIC REVIVE!', 1500, '#38bdf8');
-    resumeGame();
-  };
-
-  $('quickHeroBtn').onclick = () => openSwitchModal('hero');
-  $('pauseHeroBtn').onclick = () => openSwitchModal('hero');
-  $('quickWorldBtn').onclick = () => openSwitchModal('world');
-  $('hudWorldBadge').onclick = () => openSwitchModal('world');
-  $('pauseWorldBtn').onclick = () => openSwitchModal('world');
-  $('closeSwitchBtn').onclick = resumeGame;
-
-  const showChakravyuhSoon = () => showShout('🌀 Varnovya: Chakravyuh — Coming Soon!', 1700, '#c084fc');
-  $('chakravyuhLinkBtn').onclick = showChakravyuhSoon;
-  $('modalChakravyuh').onclick = () => { closeAllModals(); showChakravyuhSoon(); };
-  $('moreAppsBtn').onclick = () => $('appsModal').classList.add('open');
-  $('closeAppsBtn').onclick = closeAllModals;
-
-  window.addEventListener('resize', () => {
-    if (use3D && renderer && camera) {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.fov = window.innerWidth > window.innerHeight ? 55 : 66;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+    moveLane(dir) {
+      const next = Math.max(0, Math.min(2, this.lane + dir));
+      if (next !== this.lane) {
+        this.lane = next;
+        this.targetX = LANES[this.lane];
+        this.camTilt = -dir * 0.085;
+        if (global.AstraSound) AstraSound.playSwipe();
+      }
     }
-  });
 
-  use3D = init3D();
-  if (!use3D) {
-    glCanvas.style.display = 'none';
-    fbCanvas.style.display = 'block';
-  } else {
-    camera.fov = window.innerWidth > window.innerHeight ? 55 : 66;
-    camera.updateProjectionMatrix();
+    triggerJump() {
+      const now = performance.now();
+      const canCoyote = this.isGrounded || (now - this.lastGroundedTime <= ASTRA_DATA.V2_CONFIG.coyoteTimeMs);
+      if (canCoyote) {
+        const hero = ASTRA_DATA.getHero(this.selectedHeroId);
+        this.velY = 14.8 * hero.stats.jump;
+        this.isGrounded = false;
+        this.slideTimer = 0;
+        if (global.AstraSound) AstraSound.playJump();
+      } else {
+        this.bufferedJumpUntil = now + ASTRA_DATA.V2_CONFIG.inputBufferMs;
+      }
+    }
+
+    triggerSlide() {
+      const now = performance.now();
+      if (this.isGrounded) {
+        this.slideTimer = 0.62;
+        if (global.AstraSound) AstraSound.playSlide();
+      } else {
+        // Fast-drop slam into slide
+        this.velY = -24;
+        this.bufferedSlideUntil = now + ASTRA_DATA.V2_CONFIG.inputBufferMs;
+      }
+    }
+
+    triggerPower() {
+      if (this.state !== 'playing') return;
+      if (this.powerCooldownTimer > 0 || this.powerActiveTimer > 0) return;
+      const hero = ASTRA_DATA.getHero(this.selectedHeroId);
+      this.powerActiveTimer = hero.powerDuration;
+      this.powerCooldownTimer = hero.powerCooldown;
+      this._addShake(0.28, 0.25);
+      if (global.AstraSound) AstraSound.playPower();
+      if (this.ui.onAlert) this.ui.onAlert(hero.powerName.toUpperCase() + ' ACTIVE!', 'gold');
+    }
+
+    /* ---------------- 5-SECOND TIME-REWIND ---------------- */
+    triggerRewind() {
+      if (!global.AstraV2 || !AstraV2.canRewind()) return false;
+      const snap = AstraV2.consumeRewindSnapshot();
+      if (!snap) return false;
+
+      this.state = 'playing';
+      this.lane = snap.lane;
+      this.targetX = LANES[this.lane];
+      this.playerX = snap.playerX;
+      this.playerY = snap.playerY;
+      this.velY = 0;
+      this.distance = snap.distance;
+      this.score = snap.score;
+      this.invulnTimer = 2.0;
+
+      // Clear immediate hazards near player
+      this.obstacles = this.obstacles.filter((o) => {
+        if (o.mesh.position.z > -32) {
+          this.scene.remove(o.mesh);
+          return false;
+        }
+        return true;
+      });
+
+      if (global.AstraSound) {
+        AstraSound.playRewind();
+        AstraSound.startBgm(this.currentWorld.audioTheme);
+      }
+      if (this.ui.onRewind) this.ui.onRewind();
+      if (this.ui.onAlert) this.ui.onAlert('⏪ TIME REWOUND! GO!', 'gold');
+      return true;
+    }
+
+    /* ---------------- START / INSTANT ZERO-WAIT RESTART ---------------- */
+    startGame(mode) {
+      this._clearEntities();
+      const initCfg = global.AstraV2 ? AstraV2.startRun(mode) : { startDistance: 0, startScore: 0, startWorldIndex: 0, hazardBoost: 1.0 };
+
+      this.state = 'playing';
+      this.lane = 1;
+      this.targetX = 0;
+      this.playerX = 0;
+      this.playerY = 0;
+      this.velY = 0;
+      this.isGrounded = true;
+      this.slideTimer = 0;
+      this.invulnTimer = 1.0;
+
+      const hero = ASTRA_DATA.getHero(this.selectedHeroId);
+      this.baseSpeed = 26 * hero.stats.speed;
+      this.speed = this.baseSpeed;
+      this.distance = initCfg.startDistance;
+      this.score = initCfg.startScore;
+      this.coinCount = 0;
+      this.combo = 0;
+      this.worldsCleared = initCfg.startWorldIndex;
+      this.hazardBoost = initCfg.hazardBoost;
+      this.nextPortalDist = this.distance + ASTRA_DATA.V2_CONFIG.worldSegmentMeters;
+
+      this.powerActiveTimer = 0;
+      this.powerCooldownTimer = 0;
+      this.spawnTimer = 0.8;
+      this.villainTimer = 3.2;
+      this.bossActive = false;
+      this.bossGroup.visible = false;
+      this.bossHitsTotal = 0;
+
+      this._applyWorld(initCfg.startWorldIndex, true);
+      if (global.AstraSound) {
+        AstraSound.init();
+        AstraSound.startBgm(this.currentWorld.audioTheme);
+      }
+      if (this.ui.onStateChange) this.ui.onStateChange('playing');
+    }
+
+    _clearEntities() {
+      this.obstacles.forEach((o) => this.scene.remove(o.mesh));
+      this.coins.forEach((c) => this.scene.remove(c.mesh));
+      this.props.forEach((p) => this.scene.remove(p.mesh));
+      this.particles.forEach((p) => this.scene.remove(p.mesh));
+      if (this.portalMesh) {
+        this.scene.remove(this.portalMesh);
+        this.portalMesh = null;
+      }
+      this.obstacles = [];
+      this.coins = [];
+      this.props = [];
+      this.particles = [];
+    }
+
+    /* ---------------- SPAWNERS (OBSTACLES, COINS, ACTIVE VILLAINS) ---------------- */
+    _rand() {
+      return global.AstraV2 ? AstraV2.nextRandom() : Math.random();
+    }
+
+    _spawnPattern() {
+      const laneIdx = Math.floor(this._rand() * 3);
+      const isRiskLane = this._rand() < 0.34;
+      const obsTypeRoll = this._rand();
+
+      // Standard sculpted obstacle (barrier / low hurdle / overhead gate)
+      const isLow = obsTypeRoll < 0.42;
+      const isHigh = !isLow && obsTypeRoll < 0.72;
+      const w = this.currentWorld;
+      const col = isHigh ? w.road.lineColor : w.road.shoulderColor;
+
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(col), roughness: 0.45, metalness: 0.35 });
+      if (isLow) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.75), mat);
+        bar.position.y = 0.48;
+        g.add(bar);
+      } else if (isHigh) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 0.7), mat);
+        beam.position.y = 2.05;
+        const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.3, 6), mat);
+        pL.position.set(-1.0, 1.15, 0);
+        const pR = pL.clone();
+        pR.position.x = 1.0;
+        g.add(beam, pL, pR);
+      } else {
+        const block = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 2.1, 8), mat);
+        block.position.y = 1.05;
+        g.add(block);
+      }
+      g.add(AstraTextures.createContactShadow(0.9, 0.65));
+      g.position.set(LANES[laneIdx], 0, -115);
+      this.scene.add(g);
+
+      this.obstacles.push({
+        kind: 'obstacle',
+        mesh: g,
+        lane: laneIdx,
+        isLow,
+        isHigh,
+        closeCallDone: false
+      });
+
+      // Spawn Coins (Risk-Reward lane spawns 2x Golden Coins right behind/above obstacle)
+      const coinLane = isRiskLane ? laneIdx : (laneIdx + 1 + Math.floor(this._rand() * 2)) % 3;
+      const coinY = isRiskLane && isLow ? 2.15 : 1.05;
+      for (let i = 0; i < 4; i++) {
+        const cMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.36, 0.36, 0.12, 12),
+          new THREE.MeshStandardMaterial({
+            color: isRiskLane ? 0xffd700 : 0xd4a84b,
+            emissive: isRiskLane ? 0xff9f1c : 0x5c4210,
+            emissiveIntensity: 0.45,
+            metalness: 0.8,
+            roughness: 0.2
+          })
+        );
+        cMesh.rotation.x = Math.PI / 2;
+        cMesh.position.set(LANES[coinLane], coinY, -104 - i * 4.2);
+        this.scene.add(cMesh);
+        this.coins.push({ mesh: cMesh, value: isRiskLane ? 2 : 1 });
+      }
+    }
+
+    // Active World-Specific Villain Ambush & Attack!
+    _spawnWorldVillain() {
+      const w = this.currentWorld;
+      const list = w.villains || [];
+      if (!list.length) return;
+
+      const vData = list[Math.floor(this._rand() * list.length)];
+      const spawnLane = this.lane; // Targets player's current lane for real tension!
+      const mesh = AstraTextures.buildVillainMesh(vData, w);
+      mesh.position.set(LANES[spawnLane], 0, -105);
+      this.scene.add(mesh);
+
+      // 1-Second Telegraph Warning Cue
+      if (global.AstraSound) AstraSound.playTelegraph(vData.attackType);
+      if (this.ui.onAlert) {
+        this.ui.onAlert('⚠️ ' + vData.telegraphText + ' (' + vData.dodgeHint + ')', 'danger');
+      }
+
+      this.obstacles.push({
+        kind: 'villain',
+        villain: vData,
+        worldTheme: w.audioTheme,
+        mesh,
+        lane: spawnLane,
+        targetLane: spawnLane,
+        isLow: ['mud_rush', 'ground_grab', 'ground_drill', 'charge_ram', 'ground_erupt'].includes(vData.attackType),
+        isHigh: ['sky_dive', 'aerial_lock', 'fog_jumpscare', 'arrow_rain', 'boxing_punch', 'beam_sweep'].includes(vData.attackType),
+        attackExecuted: false,
+        closeCallDone: false
+      });
+    }
+
+    _spawnSideProp() {
+      const style = this.currentWorld.road.propStyle;
+      [-1, 1].forEach((side) => {
+        const mesh = AstraTextures.buildWorldProp(style);
+        mesh.position.set(side * (7.2 + this._rand() * 3.2), 0, -125);
+        this.scene.add(mesh);
+        this.props.push({ mesh });
+      });
+    }
+
+    /* ---------------- BOSS MWOSA PORTAL BATTLE ---------------- */
+    _startBossFight() {
+      this.bossActive = true;
+      this.bossHp = ASTRA_DATA.BOSS.baseHp + Math.floor(this.worldsCleared / 3);
+      this.bossTimer = ASTRA_DATA.BOSS.durationSeconds;
+      this.bossAttackTimer = 2.2;
+      this.bossGroup.visible = true;
+      this.bossGroup.position.set(0, 0.4, -26);
+
+      this._addShake(0.6, 0.45);
+      if (global.AstraSound) AstraSound.playBossEntrance();
+      if (this.ui.onAlert) this.ui.onAlert('🔥 IMMORTAL BOSS MWOSA APPEARS! COUNTER ORBS!', 'danger');
+    }
+
+    _spawnBossOrb() {
+      const laneIdx = Math.floor(this._rand() * 3);
+      const isCounterOrb = this._rand() < 0.48; // Gold counter orb damages MWOSA!
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: isCounterOrb ? 0xffd166 : 0xc1121f,
+          emissive: isCounterOrb ? 0xd4a84b : 0xff2a2a,
+          emissiveIntensity: 0.9,
+          roughness: 0.2
+        })
+      );
+      orb.position.set(LANES[laneIdx], 1.25, -24);
+      this.scene.add(orb);
+
+      if (global.AstraSound) AstraSound.playTelegraph('boss_orb');
+      this.obstacles.push({
+        kind: isCounterOrb ? 'boss_counter' : 'boss_hazard',
+        mesh: orb,
+        lane: laneIdx,
+        isLow: false,
+        isHigh: false,
+        closeCallDone: false
+      });
+    }
+
+    /* ---------------- PARTICLES & DEBRIS SMASH ---------------- */
+    _spawnDebris(x, y, z, colorHex, count) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex || '#D4A84B') });
+      for (let i = 0; i < (count || 10); i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), mat);
+        p.position.set(x, y, z);
+        this.scene.add(p);
+        this.particles.push({
+          mesh: p,
+          vx: (Math.random() - 0.5) * 11,
+          vy: 3 + Math.random() * 8,
+          vz: (Math.random() - 0.5) * 11,
+          life: 0.65
+        });
+      }
+    }
+
+    _addShake(duration, intensity) {
+      this.shakeTimer = Math.max(this.shakeTimer, duration);
+      this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    }
+
+    /* ---------------- MAIN GAME LOOP ---------------- */
+    _loop(now) {
+      this.rafId = requestAnimationFrame((t) => this._loop(t));
+      const rawDt = Math.min(0.05, (now - (this.lastFrameTime || now)) / 1000);
+      this.lastFrameTime = now;
+
+      // Micro Slow-Mo Close-Call
+      let dt = rawDt;
+      if (this.slowMoTimer > 0) {
+        this.slowMoTimer -= rawDt * 1000;
+        dt = rawDt * ASTRA_DATA.V2_CONFIG.slowMoFactor;
+      }
+
+      if (this.state === 'playing') {
+        this._updatePlaying(dt, now);
+      } else {
+        // Menu idle hero showcase animation
+        if (this.heroObj) {
+          this.heroObj.group.rotation.y = Math.sin(now * 0.0012) * 0.35;
+        }
+      }
+
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    _updatePlaying(dt, now) {
+      // Optional Mic Shout-to-Jump
+      if (global.AstraV2 && AstraV2.checkMicJumpTrigger()) {
+        this.triggerJump();
+      }
+
+      // MP3 Beat-Sync Energy
+      const beat = global.AstraSound ? AstraSound.getBeatData() : { energy: 0, isBeat: false };
+      if (beat.isBeat) {
+        this.rimLight.intensity = this.currentWorld.lighting.rimIntensity * (1.25 + beat.bass * 0.5);
+      } else {
+        this.rimLight.intensity += (this.currentWorld.lighting.rimIntensity - this.rimLight.intensity) * 0.12;
+      }
+
+      // Progressive Speed + Score
+      const speedCap = 52;
+      this.speed = Math.min(speedCap, this.baseSpeed + this.distance * 0.008 + (beat.active ? beat.bass * 4 : 0));
+      const moveZ = this.speed * dt;
+      this.distance += moveZ;
+
+      const mult = global.AstraV2 ? AstraV2.getScoreMultiplier() : 1;
+      this.score += moveZ * 1.4 * mult;
+
+      // Road Texture Scroll
+      if (this.roadMat.map) {
+        this.roadMat.map.offset.y += moveZ * 0.065;
+      }
+
+      // Player X smooth lane glide + Y gravity
+      this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 16);
+      if (!this.isGrounded) {
+        this.velY -= 38 * dt;
+        this.playerY += this.velY * dt;
+        if (this.playerY <= 0) {
+          this.playerY = 0;
+          this.velY = 0;
+          this.isGrounded = true;
+          this.lastGroundedTime = now;
+          if (now <= this.bufferedJumpUntil) {
+            this.bufferedJumpUntil = 0;
+            this.triggerJump();
+          } else if (now <= this.bufferedSlideUntil) {
+            this.bufferedSlideUntil = 0;
+            this.triggerSlide();
+          }
+        }
+      } else {
+        this.lastGroundedTime = now;
+      }
+
+      if (this.slideTimer > 0) this.slideTimer -= dt;
+      if (this.invulnTimer > 0) this.invulnTimer -= dt;
+      if (this.powerActiveTimer > 0) this.powerActiveTimer -= dt;
+      if (this.powerCooldownTimer > 0) this.powerCooldownTimer = Math.max(0, this.powerCooldownTimer - dt);
+
+      // Sculpted Hero Animation (limbs, wings, cape, aura)
+      this._animateHero(dt);
+
+      // Camera Follow + Dynamic Tilt + Shake
+      this.camTilt += (0 - this.camTilt) * Math.min(1, dt * 8);
+      let sx = 0;
+      let sy = 0;
+      if (this.shakeTimer > 0) {
+        this.shakeTimer -= dt;
+        sx = (Math.random() - 0.5) * this.shakeIntensity;
+        sy = (Math.random() - 0.5) * this.shakeIntensity;
+      }
+      this.camera.position.x += (this.playerX * 0.58 + sx - this.camera.position.x) * Math.min(1, dt * 9);
+      this.camera.position.y = 4.7 + this.playerY * 0.3 + sy;
+      this.camera.rotation.z = this.camTilt;
+
+      // Record 5s Rewind Buffer & Ghost Samples
+      this.rewindSampleAccum += dt;
+      if (global.AstraV2 && this.rewindSampleAccum >= 0.033) {
+        this.rewindSampleAccum = 0;
+        AstraV2.pushRewindFrame({
+          lane: this.lane,
+          playerX: this.playerX,
+          playerY: this.playerY,
+          distance: this.distance,
+          score: this.score
+        });
+        AstraV2.recordGhostPoint(this.distance, this.lane, this.playerY);
+      }
+
+      // Ghost Shadow Runner Playback
+      if (global.AstraV2 && AstraV2.mode === 'ghost') {
+        const gp = AstraV2.getGhostPoseAt(this.distance);
+        if (gp) {
+          this.ghostMesh.visible = true;
+          this.ghostMesh.position.set(LANES[Math.round(gp.lane)] || 0, 0.9 + gp.y, -2.2);
+        } else {
+          this.ghostMesh.visible = false;
+        }
+      } else {
+        this.ghostMesh.visible = false;
+      }
+
+      // World Transition Portal Check
+      if (this.distance >= this.nextPortalDist && !this.bossActive) {
+        this.worldsCleared += 1;
+        this.nextPortalDist = this.distance + ASTRA_DATA.V2_CONFIG.worldSegmentMeters;
+        if (global.AstraSound) AstraSound.playPortal();
+        this._spawnDebris(this.playerX, 1.5, -4, '#D4A84B', 16);
+        this._applyWorld(this.worldIndex + 1, true);
+
+        if (this.worldsCleared % ASTRA_DATA.V2_CONFIG.bossEveryNWorlds === 0) {
+          this._startBossFight();
+        }
+      }
+
+      // Boss MWOSA Active Update
+      if (this.bossActive) {
+        this.bossTimer -= dt;
+        this.bossAttackTimer -= dt;
+        this.bossGroup.position.x = Math.sin(now * 0.0022) * 3.1;
+        this.bossGroup.position.y = 0.4 + Math.sin(now * 0.004) * 0.35;
+
+        if (this.bossAttackTimer <= 0) {
+          this.bossAttackTimer = 1.65;
+          this._spawnBossOrb();
+        }
+        if (this.bossTimer <= 0 || this.bossHp <= 0) {
+          this.bossActive = false;
+          this.bossGroup.visible = false;
+          if (this.bossHp <= 0) {
+            this.score += 500;
+            this._spawnDebris(0, 2.8, -24, '#D4A84B', 24);
+            if (this.ui.onAlert) this.ui.onAlert('⚔️ MWOSA RETREATS! +500 BONUS!', 'gold');
+          }
+        }
+      } else {
+        // Normal Spawners
+        this.spawnTimer -= dt * this.hazardBoost;
+        if (this.spawnTimer <= 0) {
+          this._spawnPattern();
+          this.spawnTimer = Math.max(0.68, 1.55 - this.speed * 0.016);
+        }
+
+        // World-Specific Active Villains Attack Spawner
+        this.villainTimer -= dt * this.hazardBoost;
+        if (this.villainTimer <= 0) {
+          this._spawnWorldVillain();
+          this.villainTimer = Math.max(2.6, 5.2 - this.worldsCleared * 0.15);
+        }
+      }
+
+      // Side Scenery Props
+      this.propTimer -= dt;
+      if (this.propTimer <= 0) {
+        this._spawnSideProp();
+        this.propTimer = 0.42;
+      }
+
+      this._updateObstacles(dt, moveZ);
+      this._updateCoins(dt, moveZ);
+      this._updatePropsAndParticles(dt, moveZ);
+
+      // Live HUD Callback
+      if (this.ui.onHudUpdate) {
+        this.ui.onHudUpdate({
+          score: Math.floor(this.score),
+          distance: Math.floor(this.distance),
+          coins: this.coinCount,
+          world: this.currentWorld,
+          powerActive: this.powerActiveTimer > 0,
+          powerCooldown: Math.ceil(this.powerCooldownTimer),
+          canRewind: global.AstraV2 ? AstraV2.canRewind() : false
+        });
+      }
+    }
+
+    _animateHero(dt) {
+      if (!this.heroObj) return;
+      const p = this.heroObj.parts;
+      this.runAnimTime += dt * (this.speed * 0.42);
+      const swing = Math.sin(this.runAnimTime);
+
+      this.heroObj.group.position.set(this.playerX, this.playerY, 0);
+      this.heroObj.group.rotation.y = 0;
+
+      // Slide squash vs normal running posture
+      if (this.slideTimer > 0) {
+        p.body.scale.set(1.08, 0.52, 1.15);
+        p.body.position.y = -0.1;
+      } else {
+        p.body.scale.set(1, 1, 1);
+        p.body.position.y = this.isGrounded ? Math.abs(swing) * 0.08 : 0.12;
+      }
+
+      p.leftLeg.rotation.x = this.isGrounded ? swing * 0.85 : 0.45;
+      p.rightLeg.rotation.x = this.isGrounded ? -swing * 0.85 : -0.35;
+      p.leftArm.rotation.x = -swing * 0.72;
+      p.rightArm.rotation.x = swing * 0.72;
+
+      if (p.cape) p.cape.rotation.x = 0.35 + Math.sin(this.runAnimTime * 1.3) * 0.14;
+      if (p.leftWing && p.rightWing) {
+        const flap = Math.sin(this.runAnimTime * 1.6) * 0.38;
+        p.leftWing.rotation.y = flap;
+        p.rightWing.rotation.y = -flap;
+      }
+
+      // Power Aura visibility
+      if (p.auraRing) {
+        p.auraRing.material.opacity = this.powerActiveTimer > 0 ? 0.82 : 0.0;
+        p.auraRing.rotation.z += dt * 4.5;
+      }
+
+      // Ground contact shadow shrinks with jump height
+      if (p.shadow) {
+        const s = Math.max(0.35, 1 - this.playerY * 0.18);
+        p.shadow.scale.set(s, s, 1);
+        p.shadow.position.y = -this.playerY + 0.03;
+      }
+    }
+
+    _updateObstacles(dt, moveZ) {
+      const hero = ASTRA_DATA.getHero(this.selectedHeroId);
+      const isFlyingPower = this.powerActiveTimer > 0 && (hero.id === 'garud' || hero.id === 'flygirl');
+      if (isFlyingPower && this.playerY < 2.2) {
+        this.playerY += (2.2 - this.playerY) * Math.min(1, dt * 8);
+      }
+
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const o = this.obstacles[i];
+        const speedBoost = o.kind === 'villain' ? 1.24 : (o.kind.startsWith('boss_') ? 1.38 : 1.0);
+        o.mesh.position.z += moveZ * speedBoost;
+
+        // World Villain Active Mid-Run Attack Execution!
+        if (o.kind === 'villain' && !o.attackExecuted && o.mesh.position.z > -46) {
+          o.attackExecuted = true;
+          if (global.AstraSound) AstraSound.playVillainAttack(o.worldTheme);
+          const atk = o.villain.attackType;
+          if (atk === 'side_charge' || atk === 'lane_swerve' || atk === 'leap_ambush' || atk === 'cavalry_charge') {
+            o.targetLane = this.lane; // Lunges toward player's lane!
+          } else if (atk === 'gravity_pull') {
+            // Pulls player gently toward villain lane
+            if (o.lane < this.lane) this.moveLane(-1);
+            else if (o.lane > this.lane) this.moveLane(1);
+          }
+        }
+
+        if (o.kind === 'villain') {
+          const tx = LANES[o.targetLane];
+          o.mesh.position.x += (tx - o.mesh.position.x) * Math.min(1, dt * 5.2);
+          if (o.villain.attackType === 'rolling_boulder' || o.villain.attackType === 'pumpkin_roll') {
+            o.mesh.rotation.x += dt * 6;
+          }
+        }
+
+        // Collision & Close-Call Check
+        const dz = Math.abs(o.mesh.position.z);
+        const dx = Math.abs(o.mesh.position.x - this.playerX);
+
+        if (dz < 1.35 && dx < 1.12) {
+          // Boss Counter Orb
+          if (o.kind === 'boss_counter') {
+            this.bossHp -= 1;
+            this.bossHitsTotal += 1;
+            this.score += 120;
+            this._spawnDebris(o.mesh.position.x, 1.2, 0, '#FFD166', 14);
+            this._addShake(0.25, 0.3);
+            if (global.AstraSound) AstraSound.playBossHit();
+            this.scene.remove(o.mesh);
+            this.obstacles.splice(i, 1);
+            continue;
+          }
+
+          // Jump over low OR Slide under high
+          const clearedLow = o.isLow && this.playerY > 1.05;
+          const clearedHigh = o.isHigh && this.slideTimer > 0;
+          const clearedFly = isFlyingPower;
+
+          if (!clearedLow && !clearedHigh && !clearedFly) {
+            if (this.powerActiveTimer > 0 || this.invulnTimer > 0) {
+              // Smash obstacle / villain into debris!
+              this.score += 75;
+              this._spawnDebris(o.mesh.position.x, 1.1, 0, '#D4A84B', 14);
+              this._addShake(0.22, 0.25);
+              if (global.AstraSound) AstraSound.playSmash();
+              this.scene.remove(o.mesh);
+              this.obstacles.splice(i, 1);
+              continue;
+            } else {
+              this._triggerGameOver();
+              return;
+            }
+          }
+        } else if (!o.closeCallDone && dz < 1.5 && dx < ASTRA_DATA.V2_CONFIG.closeCallRadius && dx >= 1.12) {
+          // Micro Slow-Mo Close-Call!
+          o.closeCallDone = true;
+          this.slowMoTimer = ASTRA_DATA.V2_CONFIG.slowMoDurationMs;
+          this.score += 50;
+          if (global.AstraSound) AstraSound.playCloseCall();
+          if (this.ui.onAlert) this.ui.onAlert('⚡ CLOSE CALL! +50', 'gold');
+        }
+
+        if (o.mesh.position.z > 14) {
+          this.scene.remove(o.mesh);
+          this.obstacles.splice(i, 1);
+        }
+      }
+    }
+
+    _updateCoins(dt, moveZ) {
+      const magnet = this.powerActiveTimer > 0 && (this.selectedHeroId === 'crow' || this.selectedHeroId === 'flygirl');
+      for (let i = this.coins.length - 1; i >= 0; i--) {
+        const c = this.coins[i];
+        c.mesh.position.z += moveZ;
+        c.mesh.rotation.z += dt * 4;
+
+        if (magnet && c.mesh.position.z > -16 && c.mesh.position.z < 2) {
+          c.mesh.position.x += (this.playerX - c.mesh.position.x) * Math.min(1, dt * 12);
+          c.mesh.position.y += (this.playerY + 1.0 - c.mesh.position.y) * Math.min(1, dt * 12);
+        }
+
+        const dz = Math.abs(c.mesh.position.z);
+        const dx = Math.abs(c.mesh.position.x - this.playerX);
+        const dy = Math.abs(c.mesh.position.y - (this.playerY + 1.0));
+
+        if (dz < 1.4 && dx < 1.25 && dy < 1.35) {
+          this.coinCount += c.value;
+          this.combo += 1;
+          this.score += 15 * c.value;
+          if (global.AstraSound) AstraSound.playCoin(this.combo);
+          this.scene.remove(c.mesh);
+          this.coins.splice(i, 1);
+          continue;
+        }
+
+        if (c.mesh.position.z > 12) {
+          this.scene.remove(c.mesh);
+          this.coins.splice(i, 1);
+        }
+      }
+    }
+
+    _updatePropsAndParticles(dt, moveZ) {
+      for (let i = this.props.length - 1; i >= 0; i--) {
+        const p = this.props[i];
+        p.mesh.position.z += moveZ;
+        if (p.mesh.position.z > 16) {
+          this.scene.remove(p.mesh);
+          this.props.splice(i, 1);
+        }
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        pt.vy -= 22 * dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        pt.mesh.rotation.x += dt * 7;
+        if (pt.life <= 0) {
+          this.scene.remove(pt.mesh);
+          this.particles.splice(i, 1);
+        }
+      }
+    }
+
+    _triggerGameOver() {
+      this.state = 'gameover';
+      this._addShake(0.45, 0.5);
+      this._spawnDebris(this.playerX, 1.2, 0, '#A81824', 18);
+
+      if (global.AstraV2) {
+        AstraV2.recordScar(this.currentWorld.id, this.distance, this.lane);
+      }
+      if (this.score > this.bestScore) {
+        this.bestScore = Math.floor(this.score);
+        localStorage.setItem('astra_v2_best', String(this.bestScore));
+      }
+      if (global.AstraSound) {
+        AstraSound.stopBgm();
+        AstraSound.playGameOver();
+      }
+      if (this.ui.onGameOver) {
+        this.ui.onGameOver({
+          score: Math.floor(this.score),
+          bestScore: this.bestScore,
+          distance: Math.floor(this.distance),
+          coins: this.coinCount,
+          worldsCleared: this.worldsCleared,
+          bossHits: this.bossHitsTotal,
+          worldName: this.currentWorld.name,
+          heroId: this.selectedHeroId,
+          heroName: ASTRA_DATA.getHero(this.selectedHeroId).name,
+          canRewind: global.AstraV2 ? AstraV2.canRewind() : false
+        });
+      }
+    }
   }
 
-  renderHome();
-  requestAnimationFrame(animate);
-})();
+  global.AstraGameEngine = AstraGameEngine;
+})(window);
