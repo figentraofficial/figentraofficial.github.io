@@ -1,69 +1,46 @@
-const CACHE_NAME = 'varnovya-astraguard-v1';
-const CORE_ASSETS = [
+/* ==========================================================================
+   VARNOVYA: ASTRAGUARD v2 — SERVICE WORKER (CACHE v2)
+   ========================================================================== */
+
+const CACHE_NAME = 'astraguard-v2.0.1';
+const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './logo.jpg',
   './game-data.js',
   './sound-engine.js',
-  './game-engine.js',
-  './heroes/veer.jpg',
-  './heroes/raktkaal.jpg',
-  './heroes/garud.jpg',
-  './heroes/blueshadow.jpg',
-  './heroes/turtle.jpg',
-  './heroes/crow.jpg',
-  './heroes/chinta.jpg',
-  './heroes/flygirl.jpg',
-  './heroes/mwosa.jpg'
+  './world-textures.js',
+  './v2-modes.js',
+  './game-engine.js'
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        CORE_ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
-      )
-    )
-  );
   self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-
-  const isLocal = url.origin === self.location.origin;
-  const isThreeCdn =
-    url.hostname.includes('unpkg.com') ||
-    url.hostname.includes('cdnjs.cloudflare.com') ||
-    url.hostname.includes('cdn.jsdelivr.net');
-
-  if (!isLocal && !isThreeCdn) return;
-
   event.respondWith(
-    fetch(isLocal ? new Request(event.request.url, { cache: 'no-cache' }) : event.request)
+    fetch(event.request)
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() =>
-        caches.match(event.request).then((cached) => {
-          if (cached) return cached;
-          return isLocal ? caches.match('./index.html') : undefined;
-        })
-      )
+      .catch(() => caches.match(event.request))
   );
 });
