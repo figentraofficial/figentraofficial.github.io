@@ -1,13 +1,12 @@
 /* ==========================================================================
-   VARNOVYA: ASTRAGUARD v2 — PRO, VIRAL & HATKE MODES MANAGER
-   Zero-Server Links (Ghost/Relay/Troll), Daily Track, 5s Rewind,
-   Speedrun Splits, 9:16 Auto-Reel Recorder, Midnight, Battery & Scars
+   VARNOVYA: ASTRAGUARD v3 — PRO, VIRAL, LOCATION & HATKE MODES MANAGER
+   Manual 15-World Selector + Endless Auto-Switch Toggle, Ghost/Relay/Troll,
+   Daily Track, 5s Rewind, Speedrun Splits, 9:16 Reel Recorder & Mic Control
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
-  /* -------------------- SEEDED PRNG (DAILY GLOBAL TRACK) -------------------- */
   function hashString(str) {
     let h = 2166136261 >>> 0;
     for (let i = 0; i < str.length; i++) {
@@ -52,57 +51,58 @@
     }
   }
 
-  /* -------------------- MAIN V2 MODES CLASS -------------------- */
   class AstraV2Manager {
     constructor() {
-      this.mode = 'standard'; // standard | daily | ghost | relay | troll | split2p
+      this.mode = 'standard'; // standard | daily | ghost | relay | troll
       this.rng = Math.random;
       this.dailyDate = todayKey();
 
-      // URL payload states
+      // v3 Location Selection & Endless Auto-Switch
+      this.selectedWorldIndex = Number(localStorage.getItem('astra_v3_world_idx') || 0);
+      const savedAuto = localStorage.getItem('astra_v3_auto_switch');
+      this.autoSwitchWorlds = savedAuto === null ? true : savedAuto === '1';
+
+      // Viral link payloads
       this.incomingGhost = null;
       this.incomingRelay = null;
       this.incomingTroll = null;
 
-      // Active run recordings
+      // Recordings
       this.ghostRecording = [];
       this.lastGhostSampleDist = 0;
 
-      // 5-Second Time-Rewind Circular Buffer
+      // 5s Time-Rewind buffer
       this.rewindBuffer = [];
       this.maxRewindFrames = 150;
       this.rewindsLeft = 1;
-      this.isRewinding = false;
 
-      // Live Speedrun Split Timer
-      this.bestSplits = this._loadJSON('astra_v2_splits', {});
+      // Speedrun splits
+      this.bestSplits = this._loadJSON('astra_v3_splits', {});
       this.runStartTime = 0;
 
-      // Permadeath Scarred Map
-      this.permadeathEnabled = localStorage.getItem('astra_v2_permadeath') === '1';
-      this.scars = this._loadJSON('astra_v2_scars', []);
+      // Permadeath Scars
+      this.permadeathEnabled = localStorage.getItem('astra_v3_permadeath') === '1';
+      this.scars = this._loadJSON('astra_v3_scars', []);
 
-      // Midnight & Battery Red-Alert
-      this.midnightManual = localStorage.getItem('astra_v2_midnight') === '1';
-      this.batteryRedAlert = false;
-      this.batteryManual = false;
-      this.batteryLevel = 1.0;
+      // Midnight & Battery
+      this.midnightManual = localStorage.getItem('astra_v3_midnight') === '1';
+      this.batteryLow = false;
+      this.batteryDemo = false;
 
-      // Optional 9:16 Auto-Reel Recorder
+      // 9:16 Auto-Reel Recorder
       this.mediaRecorder = null;
       this.recordedChunks = [];
       this.isRecording = false;
-      this.lastReelUrl = null;
 
-      // Optional Mic Voice Control
+      // Mic Shout-to-Jump
       this.micActive = false;
       this.micStream = null;
       this.micAnalyser = null;
       this.micData = null;
       this.lastMicTrigger = 0;
 
-      this._parseIncomingUrl();
-      this._initBatteryWatcher();
+      this._parseUrlChallenges();
+      this._initBatteryMonitor();
     }
 
     _loadJSON(key, fallback) {
@@ -120,28 +120,37 @@
       } catch (e) {}
     }
 
-    /* ---------------- INCOMING VIRAL URL PARSER ---------------- */
-    _parseIncomingUrl() {
+    /* ---------------- LOCATION SELECTION & AUTO-SWITCH ---------------- */
+    setSelectedWorldIndex(idx) {
+      const safe = ((Number(idx) || 0) % 15 + 15) % 15;
+      this.selectedWorldIndex = safe;
+      localStorage.setItem('astra_v3_world_idx', String(safe));
+      return safe;
+    }
+
+    toggleAutoSwitchWorlds() {
+      this.autoSwitchWorlds = !this.autoSwitchWorlds;
+      localStorage.setItem('astra_v3_auto_switch', this.autoSwitchWorlds ? '1' : '0');
+      return this.autoSwitchWorlds;
+    }
+
+    /* ---------------- URL VIRAL CHALLENGES ---------------- */
+    _parseUrlChallenges() {
       try {
         const params = new URLSearchParams(global.location.search);
-        if (params.get('mode') === 'daily') {
-          this.mode = 'daily';
-        }
         if (params.get('ghost')) {
           const g = safeB64Decode(params.get('ghost'));
           if (g && Array.isArray(g.p)) {
             this.incomingGhost = g;
             this.mode = 'ghost';
           }
-        }
-        if (params.get('relay')) {
+        } else if (params.get('relay')) {
           const r = safeB64Decode(params.get('relay'));
           if (r && typeof r.d === 'number') {
             this.incomingRelay = r;
             this.mode = 'relay';
           }
-        }
-        if (params.get('troll')) {
+        } else if (params.get('troll')) {
           const t = safeB64Decode(params.get('troll'));
           if (t && t.seed) {
             this.incomingTroll = t;
@@ -153,45 +162,47 @@
 
     getIncomingChallengeBanner() {
       if (this.incomingGhost) {
-        return 'GHOST CHALLENGE: ' + (this.incomingGhost.n || 'Friend') + ' (' + Math.floor(this.incomingGhost.d || 0) + 'm) ko harao!';
+        return '👻 GHOST RACE! Beat ' + (this.incomingGhost.d || 0) + 'm shadow!';
       }
       if (this.incomingRelay) {
-        return 'RELAY BATON: ' + Math.floor(this.incomingRelay.d) + 'm se daud aage badhao!';
+        return '🏃 RELAY BATON! Continue from ' + (this.incomingRelay.d || 0) + 'm!';
       }
       if (this.incomingTroll) {
-        return 'TROLL GAUNTLET: ' + (this.incomingTroll.n || 'Friend') + ' ka prank trap track!';
-      }
-      if (this.mode === 'daily') {
-        return 'DAILY GLOBAL TRACK (' + this.dailyDate + ')';
+        return '😈 TROLL TRACK ACTIVE! High-Speed Chaos!';
       }
       return '';
     }
 
-    /* ---------------- START RUN INITIALIZER ---------------- */
-    startRun(selectedMode) {
-      if (selectedMode) this.mode = selectedMode;
+    startRun(requestedMode) {
+      this.mode = requestedMode || this.mode || 'standard';
+      this.runStartTime = performance.now();
       this.rewindBuffer = [];
-      this.rewindsLeft = this.permadeathEnabled ? 0 : 1;
-      this.isRewinding = false;
+      this.rewindsLeft = 1;
       this.ghostRecording = [];
       this.lastGhostSampleDist = 0;
-      this.runStartTime = performance.now();
 
       if (this.mode === 'daily') {
         this.rng = createRng(hashString('ASTRA_DAILY_' + this.dailyDate));
       } else if (this.mode === 'troll' && this.incomingTroll) {
         this.rng = createRng(hashString('ASTRA_TROLL_' + this.incomingTroll.seed));
-      } else if (this.mode === 'ghost' && this.incomingGhost && this.incomingGhost.s) {
-        this.rng = createRng(this.incomingGhost.s);
       } else {
         this.rng = Math.random;
       }
 
+      if (this.mode === 'relay' && this.incomingRelay) {
+        return {
+          startDistance: this.incomingRelay.d || 0,
+          startScore: this.incomingRelay.s || 0,
+          startWorldIndex: this.incomingRelay.w || this.selectedWorldIndex,
+          hazardBoost: 1.0
+        };
+      }
+
       return {
-        startDistance: this.mode === 'relay' && this.incomingRelay ? (this.incomingRelay.d || 0) : 0,
-        startScore: this.mode === 'relay' && this.incomingRelay ? (this.incomingRelay.sc || 0) : 0,
-        startWorldIndex: this.mode === 'relay' && this.incomingRelay ? (this.incomingRelay.w || 0) : 0,
-        hazardBoost: this.mode === 'troll' ? 1.35 : 1.0
+        startDistance: 0,
+        startScore: 0,
+        startWorldIndex: this.mode === 'daily' ? 0 : this.selectedWorldIndex,
+        hazardBoost: this.mode === 'troll' ? 1.32 : 1.0
       };
     }
 
@@ -199,281 +210,214 @@
       return this.rng();
     }
 
-    /* ---------------- 5-SECOND TIME-REWIND BUFFER ---------------- */
-    pushRewindFrame(snapshot) {
-      if (this.isRewinding) return;
-      this.rewindBuffer.push(snapshot);
+    /* ---------------- 5-SECOND REWIND ---------------- */
+    pushRewindFrame(snap) {
+      this.rewindBuffer.push(snap);
       if (this.rewindBuffer.length > this.maxRewindFrames) {
         this.rewindBuffer.shift();
       }
     }
 
     canRewind() {
-      return !this.permadeathEnabled && this.rewindsLeft > 0 && this.rewindBuffer.length > 25;
+      return this.rewindsLeft > 0 && this.rewindBuffer.length > 20;
     }
 
     consumeRewindSnapshot() {
       if (!this.canRewind()) return null;
       this.rewindsLeft -= 1;
-      // Step back ~2.8 seconds (roughly 80 frames or earliest safe frame)
-      const targetIdx = Math.max(0, this.rewindBuffer.length - 82);
-      const snap = this.rewindBuffer[targetIdx];
-      this.rewindBuffer = this.rewindBuffer.slice(0, targetIdx);
+      const snap = this.rewindBuffer[0];
+      this.rewindBuffer = [];
       return snap;
     }
 
-    /* ---------------- LIVE SPEEDRUN SPLIT TIMER ---------------- */
-    recordWorldSplit(worldId) {
-      const elapsedSec = (performance.now() - this.runStartTime) / 1000;
-      const prevBest = this.bestSplits[worldId];
-      let deltaText = 'FIRST';
-      let isAhead = true;
-
-      if (typeof prevBest === 'number') {
-        const diff = elapsedSec - prevBest;
-        isAhead = diff <= 0;
-        deltaText = (diff <= 0 ? '' : '+') + diff.toFixed(2) + 's';
-        if (elapsedSec < prevBest) {
-          this.bestSplits[worldId] = elapsedSec;
-          this._saveJSON('astra_v2_splits', this.bestSplits);
-        }
-      } else {
-        this.bestSplits[worldId] = elapsedSec;
-        this._saveJSON('astra_v2_splits', this.bestSplits);
-      }
-      return { elapsedSec, deltaText, isAhead };
-    }
-
-    /* ---------------- GHOST SHADOW SAMPLE & PLAYBACK ---------------- */
+    /* ---------------- GHOST RECORDING & PLAYBACK ---------------- */
     recordGhostPoint(distance, lane, y) {
-      if (distance - this.lastGhostSampleDist < 12) return;
-      if (this.ghostRecording.length >= 65) return; // keep URL compact
+      if (distance - this.lastGhostSampleDist < 15) return;
       this.lastGhostSampleDist = distance;
-      this.ghostRecording.push([Math.round(distance), lane, Math.round(y * 10)]);
+      if (this.ghostRecording.length < 180) {
+        this.ghostRecording.push([Math.round(distance), lane, Math.round(y * 10) / 10]);
+      }
     }
 
     getGhostPoseAt(distance) {
-      if (this.mode !== 'ghost' || !this.incomingGhost || !this.incomingGhost.p.length) return null;
+      if (!this.incomingGhost || !this.incomingGhost.p || !this.incomingGhost.p.length) return null;
       const pts = this.incomingGhost.p;
-      if (distance > (this.incomingGhost.d || 99999)) return null;
-      let prev = pts[0];
-      let next = pts[pts.length - 1];
-      for (let i = 0; i < pts.length - 1; i++) {
-        if (distance >= pts[i][0] && distance <= pts[i + 1][0]) {
-          prev = pts[i];
-          next = pts[i + 1];
-          break;
-        }
+      let best = pts[0];
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i][0] <= distance) best = pts[i];
+        else break;
       }
-      const span = Math.max(1, next[0] - prev[0]);
-      const t = Math.max(0, Math.min(1, (distance - prev[0]) / span));
-      return {
-        lane: prev[1] + (next[1] - prev[1]) * t,
-        y: (prev[2] + (next[2] - prev[2]) * t) / 10
-      };
+      if (distance > (this.incomingGhost.d || 0) + 18) return null;
+      return { lane: best[1], y: best[2] || 0 };
     }
 
-    /* ---------------- SHAREABLE VIRAL URL GENERATORS ---------------- */
-    _baseUrl() {
-      return global.location.origin + global.location.pathname;
-    }
-
-    buildGhostShareLink(heroId, distance) {
-      const payload = {
-        h: heroId,
-        d: Math.round(distance),
-        n: 'AstraPlayer',
-        s: hashString('G_' + Math.round(distance)),
-        p: this.ghostRecording.slice(0, 60)
-      };
-      return this._baseUrl() + '?ghost=' + encodeURIComponent(safeB64Encode(payload));
-    }
-
-    buildRelayShareLink(heroId, distance, score, worldIdx) {
-      const payload = {
-        h: heroId,
-        d: Math.round(distance),
-        sc: Math.round(score),
-        w: worldIdx || 0
-      };
-      return this._baseUrl() + '?relay=' + encodeURIComponent(safeB64Encode(payload));
-    }
-
-    buildTrollShareLink() {
-      const payload = {
-        n: 'Dost',
-        seed: Date.now().toString(36).slice(-5)
-      };
-      return this._baseUrl() + '?troll=' + encodeURIComponent(safeB64Encode(payload));
-    }
-
-    buildDailyEmojiScorecard(heroName, score, distance, worldsCleared, bossHits) {
-      const blocks = [];
-      for (let i = 0; i < 6; i++) {
-        if (i < worldsCleared) blocks.push('🟩');
-        else if (i === worldsCleared) blocks.push('🟨');
-        else blocks.push('⬛');
+    /* ---------------- SPEEDRUN SPLITS ---------------- */
+    recordWorldSplit(worldId) {
+      const elapsedSec = Math.round(((performance.now() - this.runStartTime) / 1000) * 10) / 10;
+      const prev = this.bestSplits[worldId];
+      let deltaText = elapsedSec + 's';
+      if (typeof prev === 'number') {
+        const diff = Math.round((elapsedSec - prev) * 10) / 10;
+        deltaText = (diff <= 0 ? '⚡ ' + diff : '+' + diff) + 's';
+        if (elapsedSec < prev) {
+          this.bestSplits[worldId] = elapsedSec;
+          this._saveJSON('astra_v3_splits', this.bestSplits);
+        }
+      } else {
+        this.bestSplits[worldId] = elapsedSec;
+        this._saveJSON('astra_v3_splits', this.bestSplits);
       }
-      return [
-        '🛡️ Varnovya: AstraGuard — Daily ' + this.dailyDate,
-        '⚡ Hero: ' + heroName + ' | 🏆 ' + Math.round(score),
-        '📏 ' + Math.round(distance) + 'm | ⚔️ Boss Hits: ' + bossHits,
-        blocks.join(''),
-        this._baseUrl() + '?mode=daily'
-      ].join('\n');
+      return { elapsedSec, deltaText };
     }
 
-    async copyOrShare(title, text, url) {
-      try {
-        if (navigator.share) {
-          await navigator.share({ title, text, url });
-          return { ok: true, method: 'share' };
-        }
-      } catch (e) {}
-
-      try {
-        const finalStr = url ? (text ? text + '\n' + url : url) : text;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(finalStr);
-          return { ok: true, method: 'clipboard' };
-        }
-      } catch (e) {}
-
-      return { ok: false, fallbackText: url || text };
-    }
-
-    /* ---------------- MIDNIGHT, BATTERY & PERMADEATH SCARS ---------------- */
-    isMidnightActive() {
-      if (this.midnightManual) return true;
-      const h = new Date().getHours();
-      return h >= 0 && h < 4;
-    }
-
-    toggleMidnight() {
-      this.midnightManual = !this.midnightManual;
-      localStorage.setItem('astra_v2_midnight', this.midnightManual ? '1' : '0');
-      return this.isMidnightActive();
-    }
-
+    /* ---------------- PERMADEATH SCARS ---------------- */
     togglePermadeath() {
       this.permadeathEnabled = !this.permadeathEnabled;
-      localStorage.setItem('astra_v2_permadeath', this.permadeathEnabled ? '1' : '0');
+      localStorage.setItem('astra_v3_permadeath', this.permadeathEnabled ? '1' : '0');
       return this.permadeathEnabled;
     }
 
     recordScar(worldId, distance, lane) {
       if (!this.permadeathEnabled) return;
-      this.scars.push({ w: worldId, d: Math.round(distance), l: lane, t: Date.now() });
-      if (this.scars.length > 20) this.scars.shift();
-      this._saveJSON('astra_v2_scars', this.scars);
+      this.scars.push({ w: worldId, d: Math.round(distance), l: lane });
+      if (this.scars.length > 24) this.scars.shift();
+      this._saveJSON('astra_v3_scars', this.scars);
     }
 
     getScarsForWorld(worldId) {
+      if (!this.permadeathEnabled) return [];
       return this.scars.filter((s) => s.w === worldId);
     }
 
-    _initBatteryWatcher() {
-      try {
-        if (navigator.getBattery) {
-          navigator.getBattery().then((bat) => {
-            const update = () => {
-              this.batteryLevel = bat.level;
-              this.batteryRedAlert = !bat.charging && bat.level <= 0.20;
-            };
-            update();
-            bat.addEventListener('levelchange', update);
-            bat.addEventListener('chargingchange', update);
-          }).catch(() => {});
-        }
-      } catch (e) {}
+    /* ---------------- MIDNIGHT & BATTERY RED-ALERT ---------------- */
+    isMidnightActive() {
+      const hr = new Date().getHours();
+      return this.midnightManual || hr >= 22 || hr < 5;
+    }
+
+    toggleMidnight() {
+      this.midnightManual = !this.midnightManual;
+      localStorage.setItem('astra_v3_midnight', this.midnightManual ? '1' : '0');
+      return this.isMidnightActive();
+    }
+
+    _initBatteryMonitor() {
+      if (!navigator.getBattery) return;
+      navigator.getBattery().then((bat) => {
+        const update = () => { this.batteryLow = bat.level <= 0.15 && !bat.charging; };
+        update();
+        bat.addEventListener('levelchange', update);
+        bat.addEventListener('chargingchange', update);
+      }).catch(() => {});
     }
 
     isBatteryAlertActive() {
-      return this.batteryRedAlert || this.batteryManual;
+      return this.batteryLow || this.batteryDemo;
     }
 
     toggleBatteryDemo() {
-      this.batteryManual = !this.batteryManual;
-      return this.isBatteryAlertActive();
+      this.batteryDemo = !this.batteryDemo;
+      return this.batteryDemo;
     }
 
     getScoreMultiplier() {
-      let mult = 1;
-      if (this.isMidnightActive()) mult *= 1.5;
-      if (this.isBatteryAlertActive()) mult *= 1.5;
-      if (this.permadeathEnabled) mult *= 1.25;
-      return mult;
+      let m = 1;
+      if (this.isMidnightActive()) m *= 1.5;
+      if (this.isBatteryAlertActive()) m *= 2.0;
+      return m;
     }
 
-    /* ---------------- 1-TAP 9:16 AUTO-REEL RECORDER ---------------- */
-    startReelRecording(canvasEl) {
-      if (this.isRecording) return { ok: true, already: true };
-      if (!canvasEl || typeof canvasEl.captureStream !== 'function' || typeof global.MediaRecorder === 'undefined') {
-        return { ok: false, reason: 'Is browser mein direct video recorder supported nahi hai — phone ka built-in Screen Recorder use karein.' };
+    /* ---------------- VIRAL LINK BUILDERS ---------------- */
+    _baseUrl() {
+      return global.location.origin + global.location.pathname;
+    }
+
+    buildGhostShareLink(heroId, distance) {
+      const payload = safeB64Encode({ h: heroId, d: Math.round(distance), p: this.ghostRecording.slice(0, 75) });
+      return this._baseUrl() + '?ghost=' + encodeURIComponent(payload);
+    }
+
+    buildRelayShareLink(heroId, distance, score, worldsCleared) {
+      const payload = safeB64Encode({ h: heroId, d: Math.round(distance), s: Math.round(score), w: worldsCleared });
+      return this._baseUrl() + '?relay=' + encodeURIComponent(payload);
+    }
+
+    buildTrollShareLink() {
+      const seed = Math.random().toString(36).slice(2, 8);
+      const payload = safeB64Encode({ seed });
+      return this._baseUrl() + '?troll=' + encodeURIComponent(payload);
+    }
+
+    buildDailyEmojiScorecard(heroName, score, distance, worldsCleared, bossHits) {
+      const blocks = '🟨'.repeat(Math.min(10, Math.max(1, worldsCleared + 1))) + '⬛'.repeat(Math.max(0, 9 - worldsCleared));
+      return [
+        '⚔️ VARNOVYA: ASTRAGUARD v3 (' + this.dailyDate + ')',
+        '🦸 Hero: ' + heroName,
+        '🏆 Score: ' + score + ' | 🏃 ' + distance + 'm',
+        '🌍 Worlds: ' + worldsCleared + ' | 👹 MWOSA Hits: ' + bossHits,
+        blocks,
+        this._baseUrl()
+      ].join('\n');
+    }
+
+    async copyOrShare(title, text, url) {
+      const fullText = url ? text + '\n' + url : text;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title, text, url: url || undefined });
+          return { ok: true, method: 'share' };
+        } catch (e) {}
       }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(fullText);
+          return { ok: true, method: 'clipboard' };
+        } catch (e) {}
+      }
+      return { ok: false, text: fullText };
+    }
 
+    /* ---------------- 9:16 AUTO-REEL RECORDER ---------------- */
+    startReelRecording(canvasEl) {
+      if (!canvasEl || !canvasEl.captureStream || !global.MediaRecorder) {
+        return { ok: false, reason: 'Is browser mein Reel Recording supported nahi hai' };
+      }
       try {
-        const videoStream = canvasEl.captureStream(30);
-        const tracks = [...videoStream.getVideoTracks()];
-
-        if (global.AstraSound) {
-          const audioDest = global.AstraSound.getMediaStreamDestination();
-          if (audioDest && audioDest.stream) {
-            tracks.push(...audioDest.stream.getAudioTracks());
-          }
-        }
-
-        const combined = new MediaStream(tracks);
-        const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
-        let chosenMime = '';
-        for (let i = 0; i < mimeCandidates.length; i++) {
-          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mimeCandidates[i])) {
-            chosenMime = mimeCandidates[i];
-            break;
-          }
-        }
-
+        const stream = canvasEl.captureStream(30);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
         this.recordedChunks = [];
-        this.mediaRecorder = chosenMime ? new MediaRecorder(combined, { mimeType: chosenMime }) : new MediaRecorder(combined);
+        this.mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
         this.mediaRecorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
         };
-        this.mediaRecorder.start(400);
+        this.mediaRecorder.start(250);
         this.isRecording = true;
         return { ok: true };
-      } catch (err) {
-        return { ok: false, reason: 'Reel recording start nahi ho saki (' + err.message + ').' };
+      } catch (e) {
+        return { ok: false, reason: 'Recording start nahi ho saki' };
       }
     }
 
     stopReelRecording() {
       return new Promise((resolve) => {
-        if (!this.isRecording || !this.mediaRecorder) {
-          return resolve({ ok: false });
+        if (!this.mediaRecorder || !this.isRecording) {
+          resolve({ ok: false });
+          return;
         }
         this.isRecording = false;
         this.mediaRecorder.onstop = () => {
-          try {
-            const blob = new Blob(this.recordedChunks, { type: this.mediaRecorder.mimeType || 'video/webm' });
-            if (this.lastReelUrl) URL.revokeObjectURL(this.lastReelUrl);
-            this.lastReelUrl = URL.createObjectURL(blob);
-
-            const a = document.createElement('a');
-            a.href = this.lastReelUrl;
-            a.download = 'AstraGuard-Reel-' + Date.now() + '.webm';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            resolve({ ok: true, url: this.lastReelUrl });
-          } catch (e) {
-            resolve({ ok: false });
-          }
+          const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'astraguard-reel-' + Date.now() + '.webm';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          resolve({ ok: true });
         };
-        try {
-          this.mediaRecorder.stop();
-        } catch (e) {
-          resolve({ ok: false });
-        }
+        this.mediaRecorder.stop();
       });
     }
 
@@ -487,9 +431,8 @@
         }
         return { active: false };
       }
-
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return { active: false, reason: 'Mic control is browser par available nahi hai.' };
+        return { active: false, reason: 'Mic control is browser par available nahi hai' };
       }
       try {
         this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -503,7 +446,7 @@
         this.micActive = true;
         return { active: true };
       } catch (e) {
-        return { active: false, reason: 'Mic permission deny ho gayi — normal touch controls active hain.' };
+        return { active: false, reason: 'Mic permission deny ho gayi' };
       }
     }
 
