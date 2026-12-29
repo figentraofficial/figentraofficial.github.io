@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b132b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Varnovya: AstraGuard 3D — A Figentra Game</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./heroes/veer.jpg" />
+  <style>
+    :root{
+      --bg:#060914;--card:#0f172a;--card2:#17223b;--border:#263452;
+      --gold:#facc15;--cyan:#38bdf8;--pink:#f43f5e;--green:#22c55e;--purple:#a855f7;
+      --txt:#f8fafc;--sub:#94a3b8;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+    html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none}
+    #stageWrap{position:fixed;inset:0;overflow:hidden;background:radial-gradient(circle at 50% 25%,#1e1b4b,#060914 75%)}
+    #glCanvas,#fallbackCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+    #fallbackCanvas{display:none}
+    .screen{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;overflow:hidden}
+    .screen.active{display:flex}
+
+    #inAppBanner{position:fixed;top:0;left:0;right:0;z-index:99;background:linear-gradient(90deg,#f59e0b,#ef4444);color:#090d16;font-size:12px;font-weight:800;padding:7px 12px;display:none;align-items:center;justify-content:space-between;gap:8px}
+    #inAppBanner button{background:#090d16;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-weight:800;font-size:11px;cursor:pointer}
+
+    #homeScreen{background:linear-gradient(180deg,rgba(6,9,20,.78) 0%,rgba(9,15,34,.92) 45%,rgba(6,9,20,.98) 100%);backdrop-filter:blur(6px)}
+    .top-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:calc(env(safe-area-inset-top,8px) + 8px) 12px 8px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(8,13,28,.85)}
+    .wallet{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .pill{display:inline-flex;align-items:center;gap:4px;background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
+    .pill.gold{color:var(--gold);border-color:rgba(250,204,21,.4)}
+    .pill.dia{color:var(--cyan);border-color:rgba(56,189,248,.4)}
+    .top-actions{display:flex;align-items:center;gap:6px}
+    .chip-btn{background:var(--card2);color:var(--txt);border:1px solid var(--border);border-radius:10px;padding:5px 9px;font-size:11.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
+    .chip-btn:active{transform:scale(.96)}
+    .chip-btn.accent{background:linear-gradient(135deg,#2563eb,#7c3aed);border-color:#60a5fa}
+
+    .home-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 16px;display:flex;flex-direction:column;gap:12px;max-width:960px;width:100%;margin:0 auto;touch-action:pan-y}
+    .hero-banner{position:relative;border-radius:18px;overflow:hidden;border:1.5px solid rgba(56,189,248,.35);background:linear-gradient(135deg,#0f172a,#1e1b4b 55%,#311042);padding:14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+    .banner-avatar{width:92px;height:118px;border-radius:14px;object-fit:cover;object-position:top;border:2px solid var(--gold);flex-shrink:0;background:#1e293b}
+    .banner-info{flex:1;min-width:0}
+    .brand-tag{font-size:10px;font-weight:800;letter-spacing:1.1px;color:var(--cyan);text-transform:uppercase}
+    .game-title{font-size:22px;font-weight:900;line-height:1.1;margin:2px 0 4px;background:linear-gradient(90deg,#fff,#facc15,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .hero-sel-name{font-size:14px;font-weight:800;color:var(--gold)}
+    .hero-sel-desc{font-size:11.5px;color:#cbd5e1;line-height:1.35;margin-top:3px}
+    .hero-sel-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+    .mini-tag{font-size:10.5px;font-weight:800;background:rgba(255,255,255,.09);padding:3px 8px;border-radius:999px;color:#e2e8f0}
+
+    .cta-row{display:flex;gap:8px;align-items:stretch}
+    .play-btn{flex:1;border:none;border-radius:16px;padding:14px 16px;font-size:18px;font-weight:900;letter-spacing:.7px;color:#060914;background:linear-gradient(135deg,#fde047,#f59e0b 55%,#fb7185);box-shadow:0 8px 24px rgba(245,158,11,.42);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+    .play-btn:active{transform:scale(.98)}
+    .upg-btn{border:1.5px solid var(--cyan);border-radius:16px;padding:10px 14px;background:rgba(14,165,233,.15);color:#fff;font-size:12px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:118px}
+
+    .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+    .tab-btn{background:var(--card);border:1.5px solid var(--border);color:var(--sub);border-radius:12px;padding:9px 6px;font-size:12px;font-weight:800;cursor:pointer}
+    .tab-btn.active{background:linear-gradient(135deg,#1d4ed8,#6d28d9);color:#fff;border-color:#60a5fa}
+
+    .tab-panel{display:none}
+    .tab-panel.active{display:block}
+    .hero-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:9px}
+    .h-card{position:relative;border-radius:14px;overflow:hidden;border:2px solid var(--border);background:var(--card);cursor:pointer;display:flex;flex-direction:column;transition:transform .12s,border-color .12s}
+    .h-card.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(250,204,21,.28)}
+    .h-card img{width:100%;height:132px;object-fit:cover;object-position:top;background:#1e293b}
+    .h-card .h-meta{padding:7px 8px}
+    .h-card .h-nm{font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .h-card .h-pw{font-size:10.5px;color:var(--cyan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+    .h-lv{position:absolute;top:6px;left:6px;background:rgba(6,9,20,.82);color:var(--gold);border:1px solid rgba(250,204,21,.5);font-size:10px;font-weight:900;padding:2px 6px;border-radius:999px}
+    .h-free{position:absolute;top:6px;right:6px;background:#16a34a;color:#fff;font-size:9px;font-weight:900;padding:2px 6px;border-radius:999px}
+
+    .world-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:9px}
+    .w-card{border-radius:14px;padding:11px;border:2px solid var(--border);background:var(--card);cursor:pointer;display:flex;flex-direction:column;gap:4px}
+    .w-card.sel{border-color:var(--cyan);background:linear-gradient(135deg,#0f172a,#172554)}
+    .w-ic{font-size:24px}
+    .w-nm{font-size:13px;font-weight:900}
+    .w-sb{font-size:11px;color:var(--sub);line-height:1.3}
+
+    .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;margin-bottom:12px}
+    .s-card{border-radius:14px;padding:10px;border:1.5px solid var(--border);background:var(--card);display:flex;flex-direction:column;gap:5px}
+    .s-top{display:flex;align-items:center;justify-content:space-between}
+    .s-buy{margin-top:auto;border:none;border-radius:10px;padding:7px;font-size:11.5px;font-weight:900;background:#2563eb;color:#fff;cursor:pointer}
+    .astra-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:7px}
+    .a-item{border-radius:12px;padding:8px;background:rgba(15,23,42,.85);border:1px solid var(--border);display:flex;gap:8px;align-items:center}
+
+    .eco-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px calc(env(safe-area-inset-bottom,6px) + 8px);border-top:1px solid rgba(255,255,255,.08);background:rgba(7,11,24,.95);flex-wrap:wrap}
+    .eco-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .eco-note{font-size:10.5px;color:var(--sub)}
+
+    #hudScreen{pointer-events:none}
+    .hud-top{display:flex;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top,8px) + 8px) 10px 0;gap:8px}
+    .hud-left{display:flex;flex-direction:column;gap:5px;pointer-events:auto}
+    .score-box{background:rgba(6,9,20,.72);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:6px 11px;backdrop-filter:blur(4px)}
+    .score-val{font-size:21px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+    .score-sub{font-size:10.5px;color:var(--gold);font-weight:800;display:flex;gap:8px;margin-top:3px}
+    .gem-bar{display:flex;gap:4px;background:rgba(6,9,20,.7);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 8px;width:fit-content}
+    .gem-slot{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:11px;opacity:.26;filter:grayscale(1);transition:all .2s}
+    .gem-slot.on{opacity:1;filter:none;transform:scale(1.15);box-shadow:0 0 8px rgba(250,204,21,.8)}
+    .mission-chip{background:rgba(15,23,42,.78);border:1px solid rgba(56,189,248,.35);border-radius:10px;padding:4px 8px;font-size:10.5px;font-weight:700;color:#e0f2fe;max-width:210px}
+
+    .hud-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto}
+    .hud-btns{display:flex;gap:5px}
+    .h-ic-btn{width:38px;height:38px;border-radius:12px;border:1.5px solid rgba(255,255,255,.2);background:rgba(6,9,20,.74);color:#fff;font-size:16px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px)}
+    .h-ic-btn:active{transform:scale(.93)}
+    .world-badge{background:rgba(6,9,20,.76);border:1px solid rgba(168,85,247,.5);border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800;color:#e9d5ff;display:flex;align-items:center;gap:5px;cursor:pointer}
+    .combo-badge{background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:13px;font-weight:900;padding:3px 10px;border-radius:999px;display:none;box-shadow:0 4px 14px rgba(239,68,68,.5)}
+
+    #bossBarWrap{position:fixed;top:calc(env(safe-area-inset-top,8px) + 74px);left:50%;transform:translateX(-50%);z-index:25;width:min(320px,88vw);background:rgba(15,8,20,.88);border:1.5px solid #ef4444;border-radius:14px;padding:7px 10px;display:none;align-items:center;gap:9px;box-shadow:0 8px 25px rgba(239,68,68,.4)}
+    #bossBarWrap img{width:40px;height:40px;border-radius:10px;object-fit:cover;object-position:top;border:1.5px solid #facc15}
+    .boss-track{width:100%;height:9px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:4px}
+    .boss-fill{height:100%;width:100%;background:linear-gradient(90deg,#ef4444,#f59e0b);transition:width .18s}
+
+    #shoutPop{position:fixed;top:34%;left:50%;transform:translate(-50%,-50%) scale(.82);z-index:90;pointer-events:none;font-size:21px;font-weight:900;text-align:center;color:#fde047;text-shadow:0 3px 14px rgba(0,0,0,.95),0 0 18px rgba(245,158,11,.8);opacity:0;transition:all .18s;max-width:90vw;padding:7px 15px;border-radius:14px;background:rgba(6,9,20,.74);border:1px solid rgba(255,255,255,.16)}
+    #shoutPop.show{opacity:1;transform:translate(-50%,-50%) scale(1.04)}
+
+    .hud-bottom{margin-top:auto;padding:0 12px calc(env(safe-area-inset-bottom,10px) + 14px);display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
+    .belt-col{display:flex;flex-direction:column;gap:7px;pointer-events:auto}
+    .belt-btn{width:48px;height:48px;border-radius:14px;border:1.5px solid rgba(255,255,255,.22);background:rgba(6,9,20,.78);color:#fff;font-size:19px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative}
+    .belt-btn .cnt{position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;font-size:10px;font-weight:900;min-width:18px;height:18px;border-radius:99px;display:grid;place-items:center;padding:0 4px}
+    .action-col{display:flex;flex-direction:column;align-items:flex-end;gap:9px;pointer-events:auto}
+    .big-act{width:70px;height:70px;border-radius:50%;border:2.5px solid #fde047;background:radial-gradient(circle at 30% 30%,#fbbf24,#ea580c);color:#060914;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(234,88,12,.55);cursor:pointer;position:relative;overflow:hidden}
+    .big-act.astra{width:62px;height:62px;border-color:#38bdf8;background:radial-gradient(circle at 30% 30%,#38bdf8,#4f46e5);color:#fff;box-shadow:0 8px 20px rgba(56,189,248,.45)}
+    .big-act.cooling{opacity:.5;filter:grayscale(.6)}
+    .big-act .ic{font-size:22px;line-height:1}
+    .big-act .lb{font-size:9.5px;margin-top:2px;letter-spacing:.4px}
+    .big-act .cd-txt{position:absolute;inset:0;background:rgba(6,9,20,.72);color:#fff;font-size:16px;font-weight:900;display:none;place-items:center}
+    .big-act.cooling .cd-txt{display:grid}
+
+    .status-strip{position:fixed;bottom:calc(env(safe-area-inset-bottom,10px) + 16px);left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;z-index:22}
+    .buff-pill{background:rgba(6,9,20,.84);border:1px solid var(--gold);color:var(--gold);font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px}
+
+    .modal-bg{position:fixed;inset:0;z-index:50;background:rgba(3,6,15,.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:14px}
+    .modal-bg.open{display:flex}
+    .modal-box{width:min(420px,95vw);max-height:84dvh;overflow-y:auto;background:var(--card);border:1.5px solid var(--border);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.7);touch-action:pan-y}
+    .modal-head{display:flex;align-items:center;justify-content:space-between}
+    .modal-title{font-size:17px;font-weight:900}
+    .m-close{width:32px;height:32px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:#fff;font-size:15px;cursor:pointer}
+    .m-btn{width:100%;border:none;border-radius:13px;padding:12px;font-size:14px;font-weight:900;cursor:pointer;background:var(--card2);color:#fff;border:1px solid var(--border)}
+    .m-btn.primary{background:linear-gradient(135deg,#fde047,#f59e0b);color:#060914;border:none}
+    .m-btn.cyan{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;border:none}
+    .m-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .quick-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .q-tile{display:flex;align-items:center;gap:8px;background:var(--card2);border:1.5px solid var(--border);border-radius:12px;padding:7px;cursor:pointer;color:#fff;text-align:left}
+    .q-tile.sel{border-color:var(--gold)}
+    .q-tile img{width:40px;height:40px;border-radius:9px;object-fit:cover;object-position:top}
+    .app-card{display:flex;align-items:center;justify-content:space-between;background:var(--card2);border:1px solid var(--border);border-radius:13px;padding:10px 12px;text-decoration:none;color:#fff}
+    .app-card small{color:var(--sub);display:block;font-size:11px;margin-top:2px}
+    .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .stat-tile{background:var(--card2);border-radius:12px;padding:10px;text-align:center}
+    .stat-tile strong{display:block;font-size:20px;color:var(--gold)}
+    .stat-tile span{font-size:11px;color:var(--sub)}
+
+    @media (orientation:landscape) and (max-height:520px){
+      .hero-banner{padding:10px}
+      .banner-avatar{width:68px;height:84px}
+      .game-title{font-size:18px}
+      .big-act{width:60px;height:60px}
+      .big-act.astra{width:54px;height:54px}
+      .belt-btn{width:42px;height:42px;font-size:16px}
+    }
+  </style>
+</head>
+<body>
+  <div id="inAppBanner">
+    <span>⚡ Best 3D speed in Chrome / Safari browser!</span>
+    <button id="dismissInApp">OK</button>
+  </div>
+
+  <div id="stageWrap">
+    <canvas id="glCanvas"></canvas>
+    <canvas id="fallbackCanvas"></canvas>
+  </div>
+
+  <div id="shoutPop"></div>
+
+  <!-- HOME SCREEN -->
+  <section id="homeScreen" class="screen active">
+    <div class="top-bar">
+      <div class="wallet">
+        <span class="pill gold">🪙 <span id="homeGold">0</span></span>
+        <span class="pill dia">💎 <span id="homeDia">0</span></span>
+        <span class="pill">🏆 <span id="homeBest">0</span></span>
+      </div>
+      <div class="top-actions">
+        <button class="chip-btn accent" id="langBtn">हिन्दी / EN</button>
+        <button class="chip-btn" id="settingsBtn">⚙️</button>
+      </div>
+    </div>
+
+    <div class="home-body">
+      <div class="hero-banner">
+        <img id="bannerImg" class="banner-avatar" src="./heroes/veer.jpg" alt="Hero" />
+        <div class="banner-info">
+          <div class="brand-tag" id="brandSub">A FIGENTRA 3D MULTIVERSE GAME • 100% FREE</div>
+          <h1 class="game-title">Varnovya: AstraGuard</h1>
+          <div class="hero-sel-name" id="bannerHeroName">Commander Veer</div>
+          <div class="hero-sel-desc" id="bannerHeroDesc"></div>
+          <div class="hero-sel-meta">
+            <span class="mini-tag" id="bannerRank">⭐ Rakshak</span>
+            <span class="mini-tag" id="bannerWorldTag">🌾 Indian Village</span>
+            <span class="mini-tag" id="bannerModeTag">3D WebGL</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <button class="play-btn" id="playBtn">▶ <span id="playTxt">PLAY NOW</span></button>
+        <button class="upg-btn" id="upgradeBtn">
+          <span id="upgLabel">UPGRADE POWER</span>
+          <strong id="upgCost" style="color:var(--gold);margin-top:2px;">Lv.1 → 🪙100</strong>
+        </button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="heroes" id="tabHeroes">HEROES (8 FREE)</button>
+        <button class="tab-btn" data-tab="worlds" id="tabWorlds">WORLDS (6)</button>
+        <button class="tab-btn" data-tab="armory" id="tabArmory">ASTRAS & BELT</button>
+      </div>
+
+      <div id="panel-heroes" class="tab-panel active">
+        <div id="allFreeNote" style="font-size:11px;color:#86efac;margin-bottom:8px;font-weight:700;"></div>
+        <div class="hero-grid" id="heroGrid"></div>
+      </div>
+
+      <div id="panel-worlds" class="tab-panel">
+        <div id="autoJourneyNote" style="font-size:11.5px;color:var(--cyan);margin-bottom:8px;font-weight:700;"></div>
+        <div class="world-grid" id="worldGrid"></div>
+      </div>
+
+      <div id="panel-armory" class="tab-panel">
+        <div class="shop-grid" id="shopGrid"></div>
+        <div style="font-size:12px;font-weight:900;color:var(--gold);margin:4px 0 7px;">🔱 10 ANCIENT DIVYA ASTRAS (TRACK DROPS)</div>
+        <div class="astra-list" id="astraList"></div>
+      </div>
+
+      <div id="controlsHint" style="font-size:11px;color:var(--sub);text-align:center;padding:4px 0;"></div>
+    </div>
+
+    <div class="eco-bar">
+      <div class="eco-links">
+        <a class="chip-btn" href="../index.html">🏠 Figentra Hub</a>
+        <button class="chip-btn" id="chakravyuhLinkBtn">🌀 Chakravyuh</button>
+        <button class="chip-btn accent" id="moreAppsBtn">More Apps ▾</button>
+      </div>
+      <span class="eco-note">Varnovya Universe • A Figentra Game</span>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD -->
+  <section id="hudScreen" class="screen">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="score-box">
+          <div class="score-val" id="hudScore">0</div>
+          <div class="score-sub">
+            <span>🪙 <span id="hudGold">0</span></span>
+            <span>💎 <span id="hudDia">0</span></span>
+            <span id="hudDist">0m</span>
+          </div>
+        </div>
+        <div class="gem-bar" id="gemBar"></div>
+        <div class="mission-chip" id="hudMission">🎯 Mission</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-btns">
+          <button class="h-ic-btn" id="quickHeroBtn" title="Switch Hero">🦸</button>
+          <button class="h-ic-btn" id="quickWorldBtn" title="Portal World">🌀</button>
+          <button class="h-ic-btn" id="pauseBtn" title="Pause">⏸</button>
+        </div>
+        <div class="world-badge" id="hudWorldBadge">🌾 Indian Village</div>
+        <div class="combo-badge" id="hudCombo">×2 COMBO</div>
+      </div>
+    </div>
+
+    <div id="bossBarWrap">
+      <img src="./heroes/mwosa.jpg" alt="MWOSA" />
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:900;color:#fecaca;">
+          <span>😈 MWOSA (BOSS)</span>
+          <span id="bossHpTxt">100%</span>
+        </div>
+        <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+      </div>
+    </div>
+
+    <div class="status-strip" id="statusStrip"></div>
+
+    <div class="hud-bottom">
+      <div class="belt-col">
+        <button class="belt-btn" id="beltShieldBtn" title="Use Shield">🛡️<span class="cnt" id="cntShield">0</span></button>
+        <button class="belt-btn" id="beltMagnetBtn" title="Use Magnet">🧲<span class="cnt" id="cntMagnet">0</span></button>
+      </div>
+      <div class="action-col">
+        <button class="big-act astra" id="astraBtn">
+          <span class="ic" id="astraIcon">🔱</span>
+          <span class="lb" id="astraLbl">ASTRA</span>
+          <span class="cd-txt" id="astraCd">0</span>
+        </button>
+        <button class="big-act" id="powerBtn">
+          <span class="ic">⚡</span>
+          <span class="lb" id="powerLbl">POWER</span>
+          <span class="cd-txt" id="powerCd">0</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAUSE MODAL -->
+  <div id="pauseModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title" id="pauseTitle">PAUSED</div>
+        <button class="m-close" id="closePauseBtn">✕</button>
+      </div>
+      <button class="m-btn primary" id="resumeBtn">▶ RESUME</button>
+      <div class="m-row">
+        <button class="m-btn cyan" id="pauseHeroBtn">🦸 SWITCH HERO</button>
+        <button class="m-btn cyan" id="pauseWorldBtn">🌀 PORTAL WORLD</button>
+      </div>
+      <div class="m-row">
+        <button class="m-btn" id="pauseLangBtn">🌐 हिन्दी / EN</button>
+        <button class="m-btn" id="pauseSetBtn">⚙️ SETTINGS</button>
+      </div>
+      <div class="m-row">
+        <button class="m-btn" id="restartBtn">🔄 RESTART</button>
+        <button class="m-btn" id="homeBtn">🏠 HOME</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK HERO / WORLD SWITCH MODAL -->
+  <div id="switchModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title" id="switchTitle">SWITCH</div>
+        <button class="m-close" id="closeSwitchBtn">✕</button>
+      </div>
+      <div class="quick-grid" id="switchGrid"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">⚙️ Settings</div>
+        <button class="m-close" id="closeSettingsBtn">✕</button>
+      </div>
+      <button class="m-btn" id="togQualityBtn">🎮 GRAPHICS: AUTO</button>
+      <button class="m-btn" id="togSfxBtn">🔊 SFX: ON</button>
+      <button class="m-btn" id="togMusicBtn">🎵 MUSIC: ON</button>
+      <button class="m-btn" id="togVoiceBtn">🗣️ BATTLE VOICE: ON</button>
+    </div>
+  </div>
+
+  <!-- MORE APPS MODAL -->
+  <div id="appsModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">🚀 Figentra Ecosystem</div>
+        <button class="m-close" id="closeAppsBtn">✕</button>
+      </div>
+      <a class="app-card" href="../index.html"><div><strong>🏠 Figentra Hub</strong><small>Main Studio & All Apps</small></div><span>→</span></a>
+      <a class="app-card" href="../intraedit/"><div><strong>🎬 IntraEdit Pro</strong><small>Multi-Layer Video Editor</small></div><span>→</span></a>
+      <a class="app-card" href="../intragraphic/"><div><strong>🎨 IntraGraphic</strong><small>Thumbnail & Poster Studio</small></div><span>→</span></a>
+      <a class="app-card" href="../intradoc/"><div><strong>📄 IntraDoc</strong><small>PDF, Image Compress & Tools</small></div><span>→</span></a>
+      <div class="app-card" id="modalChakravyuh" style="cursor:pointer;border-color:rgba(168,85,247,.5);">
+        <div><strong>🌀 Varnovya: Chakravyuh</strong><small>3D Haunted Haveli Escape (Coming Soon)</small></div><span>⏳</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER MODAL -->
+  <div id="overModal" class="modal-bg">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title" id="overTitle" style="color:var(--pink);">BATTLE OVER</div>
+        <span id="overRank" class="mini-tag">⭐ Rakshak</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-tile"><strong id="ovScore">0</strong><span id="ovScoreLbl">SCORE</span></div>
+        <div class="stat-tile"><strong id="ovBest">0</strong><span id="ovBestLbl">BEST</span></div>
+        <div class="stat-tile"><strong id="ovGold">+0</strong><span id="ovGoldLbl">GOLD</span></div>
+        <div class="stat-tile"><strong id="ovDia">+0</strong><span id="ovDiaLbl">DIAMONDS</span></div>
+      </div>
+      <button class="m-btn cyan" id="reviveBtn">💫 REVIVE (1 CORE)</button>
+      <button class="m-btn primary" id="againBtn">▶ PLAY AGAIN</button>
+      <button class="m-btn" id="overHomeBtn">🏠 HOME</button>
+    </div>
+  </div>
+
+  <script src="./game-data.js"></script>
+  <script src="./sound-engine.js"></script>
+  <script>
+    (function loadThreeAndBoot() {
+      const cdns = [
+        'https://unpkg.com/three@0.158.0/build/three.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js'
+      ];
+      let idx = 0;
+      function loadEngine() {
+        const s = document.createElement('script');
+        s.src = './game-engine.js';
+        document.body.appendChild(s);
+      }
+      function tryNext() {
+        if (window.THREE) { loadEngine(); return; }
+        if (idx >= cdns.length) { loadEngine(); return; }
+        const s = document.createElement('script');
+        s.src = cdns[idx++];
+        s.async = true;
+        s.onload = () => loadEngine();
+        s.onerror = () => tryNext();
+        document.head.appendChild(s);
+      }
+      tryNext();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    })();
+  </script>
+</body>
+</html>
