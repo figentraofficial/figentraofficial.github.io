@@ -1,0 +1,26 @@
+{
+  "name": "Varnovya: Chakravyuh",
+  "short_name": "Chakravyuh",
+  "description": "Zero-Server 3D Endless Survival Chakravyuh — 4 Seasons, 15 Realistic Worlds, 26 Characters & White Jinn Merc.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06080f",
+  "theme_color": "#0b1020",
+  "categories": ["games", "action", "adventure"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
