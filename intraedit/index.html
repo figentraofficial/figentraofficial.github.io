@@ -2601,6 +2601,554 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(initV11, 30), { once: true });
       else setTimeout(initV11, 30);
     })();
+        /* === INTRAEDIT v12 PRO UPGRADE: TRUE MULTI-ROW OVERLAYS + MANUAL ON-SCREEN CROP & RATIOS + 2-FINGER TIMELINE PINCH ZOOM === */
+    (() => {
+      const bootV12 = () => {
+        if (window.__ieV12Ready) return;
+        window.__ieV12Ready = true;
+
+        const css12 = document.createElement('style');
+        css12.textContent =
+          '.timeline-shell{height:262px!important}' +
+          '.timeline-scroll{touch-action:pan-x pan-y}' +
+          '.lane-overlay{min-height:40px!important;overflow:visible!important;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 35px,rgba(148,163,184,.14) 35px,rgba(148,163,184,.14) 36px)}' +
+          '.lane-text,.lane-sticker{min-height:30px!important;overflow:visible!important}' +
+          '.tl-block.ie-v12-ov{position:absolute!important;bottom:auto!important;height:31px!important}' +
+          '.tl-block.ie-v12-sm{position:absolute!important;bottom:auto!important;height:25px!important}' +
+          '.tl-block.video-blk{min-width:34px!important}' +
+          '.tl-block.selected .trim-handle{width:18px!important;background:#FFF!important}' +
+          '.tl-block.selected .trim-handle.left::before{content:"‹";position:absolute;font-size:14px;font-weight:900;color:#0F172A;line-height:1}' +
+          '.tl-block.selected .trim-handle.left::after{display:none}' +
+          '.ie-zoom-pill{position:fixed;left:50%;bottom:272px;transform:translateX(-50%);z-index:140;background:rgba(15,23,42,.92);color:#38BDF8;border:1px solid #38BDF8;padding:4px 12px;border-radius:999px;font:800 11.5px/1.2 monospace;pointer-events:none;opacity:0;transition:opacity .15s}' +
+          '.ie-zoom-pill.show{opacity:1}' +
+          '.ie-crop-gizmo{position:absolute;inset:0;z-index:18;pointer-events:none;display:none}' +
+          '.ie-crop-gizmo.show{display:block}' +
+          '.ie-crop-stage{position:absolute;transform:translate(-50%,-50%);pointer-events:none}' +
+          '.ie-crop-win{position:absolute;border:2px solid #FFF;box-shadow:0 0 0 9999px rgba(0,0,0,.58),inset 0 0 0 1px rgba(0,0,0,.5);pointer-events:auto;touch-action:none;cursor:move}' +
+          '.ie-crop-grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 33.2%,rgba(255,255,255,.32) 33.3%,rgba(255,255,255,.32) 33.8%,transparent 33.9%,transparent 66.5%,rgba(255,255,255,.32) 66.6%,rgba(255,255,255,.32) 67.1%,transparent 67.2%),linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.32) 33.3%,rgba(255,255,255,.32) 33.8%,transparent 33.9%,transparent 66.5%,rgba(255,255,255,.32) 66.6%,rgba(255,255,255,.32) 67.1%,transparent 67.2%)}' +
+          '.ie-ch{position:absolute;pointer-events:auto;touch-action:none;z-index:25}' +
+          '.ie-ch.c{width:22px;height:22px;background:#FACC15;border:2px solid #0F172A;border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,.85)}' +
+          '.ie-ch.tl{left:-11px;top:-11px;cursor:nwse-resize}.ie-ch.tr{right:-11px;top:-11px;cursor:nesw-resize}' +
+          '.ie-ch.bl{left:-11px;bottom:-11px;cursor:nesw-resize}.ie-ch.br{right:-11px;bottom:-11px;cursor:nwse-resize}' +
+          '.ie-ch.e{background:#FFF;border:1.5px solid #0F172A;border-radius:99px;box-shadow:0 1px 5px rgba(0,0,0,.8)}' +
+          '.ie-ch.et{left:50%;top:-7px;width:34px;height:12px;transform:translateX(-50%);cursor:ns-resize}' +
+          '.ie-ch.eb{left:50%;bottom:-7px;width:34px;height:12px;transform:translateX(-50%);cursor:ns-resize}' +
+          '.ie-ch.el{left:-7px;top:50%;width:12px;height:34px;transform:translateY(-50%);cursor:ew-resize}' +
+          '.ie-ch.er{right:-7px;top:50%;width:12px;height:34px;transform:translateY(-50%);cursor:ew-resize}' +
+          '.ie-crop-tag{position:absolute;left:50%;top:-26px;transform:translateX(-50%);background:#0F172A;color:#FACC15;border:1px solid #FACC15;padding:2px 8px;border-radius:6px;font:800 10px/1.2 monospace;white-space:nowrap;pointer-events:none}';
+        document.head.appendChild(css12);
+
+        const vpBox = $('viewportBox');
+        const tlScroll = $('timelineScroll');
+        const trIcons = document.querySelector('.track-icons');
+        const tipEl = $('ieDurTip') || (() => {
+          const d = document.createElement('div');
+          d.id = 'ieDurTip'; d.className = 'ie-dur-tip';
+          document.body.appendChild(d); return d;
+        })();
+        const zoomPill = document.createElement('div');
+        zoomPill.className = 'ie-zoom-pill';
+        document.body.appendChild(zoomPill);
+        let zoomHideT = null;
+        const flashZoom = msg => {
+          zoomPill.textContent = msg;
+          zoomPill.classList.add('show');
+          clearTimeout(zoomHideT);
+          zoomHideT = setTimeout(() => zoomPill.classList.remove('show'), 900);
+        };
+
+        const clipDurOf = c => typeof getClipDuration === 'function' ? getClipDuration(c) : Math.max(0.3, ((c.sourceEnd || 4) - (c.sourceStart || 0)) / (c.speed || 1));
+
+        // 1. FIX MULTI-ROW STACKED TIMELINE (NO MORE OVERLAPPING OVERLAY ROWS!)
+        const _v11RenderTimeline = renderTimeline;
+        let _lastOvCount = state.overlays.length;
+        renderTimeline = function() {
+          _v11RenderTimeline();
+
+          const lOv = $('laneOverlay');
+          if (lOv) {
+            const ovCount = Math.max(1, state.overlays.length);
+            const rowH = 36, totalH = ovCount * rowH + 6;
+            lOv.style.setProperty('height', totalH + 'px', 'important');
+            const qOv = $('quickOverlayBtn');
+            if (qOv) qOv.style.setProperty('height', totalH + 'px', 'important');
+
+            const blocks = Array.from(lOv.querySelectorAll('.tl-block'));
+            blocks.forEach((b, idx) => {
+              b.classList.remove('ie-rowblk');
+              b.classList.add('ie-v12-ov');
+              const vRow = Math.max(0, blocks.length - 1 - idx);
+              b.style.setProperty('top', (vRow * rowH + 3) + 'px', 'important');
+              b.style.setProperty('bottom', 'auto', 'important');
+              b.style.setProperty('height', '31px', 'important');
+            });
+
+            if (state.overlays.length > _lastOvCount && tlScroll) {
+              tlScroll.scrollTop = 0;
+            }
+            _lastOvCount = state.overlays.length;
+          }
+
+          const fixSmLane = (laneId, btnId, arr) => {
+            const lane = $(laneId);
+            if (!lane) return;
+            const ends = [];
+            const rowMap = arr.map(it => {
+              let r = ends.findIndex(e => (it.start || 0) >= e - 0.05);
+              if (r < 0) { r = ends.length; ends.push(0); }
+              ends[r] = (it.start || 0) + (it.duration || 1);
+              return r;
+            });
+            const rowCount = Math.max(1, ends.length);
+            const hPx = rowCount * 30 + 4;
+            lane.style.setProperty('height', hPx + 'px', 'important');
+            const qBtn = $(btnId);
+            if (qBtn) qBtn.style.setProperty('height', hPx + 'px', 'important');
+            Array.from(lane.querySelectorAll('.tl-block')).forEach((b, idx) => {
+              b.classList.remove('ie-smblk');
+              b.classList.add('ie-v12-sm');
+              const r = rowMap[idx] ?? 0;
+              b.style.setProperty('top', (r * 30 + 2) + 'px', 'important');
+              b.style.setProperty('bottom', 'auto', 'important');
+              b.style.setProperty('height', '25px', 'important');
+            });
+          };
+          fixSmLane('laneText', 'quickTextBtn', state.texts);
+          fixSmLane('laneSticker', 'quickStickerBtn', state.stickers);
+
+          if (trIcons && tlScroll) trIcons.scrollTop = tlScroll.scrollTop;
+        };
+
+        // 2. 2-FINGER PINCH-TO-ZOOM ON TIMELINE (LIKE INSHOT — SCALE 6 to 220 px/sec)
+        if (tlScroll && !tlScroll.__iePinchBound) {
+          tlScroll.__iePinchBound = true;
+          let pinching = false, startDist = 1, startPx = 30, anchorTime = 0, rafPending = false;
+          const touchDist = ts => Math.hypot(ts[1].clientX - ts[0].clientX, ts[1].clientY - ts[0].clientY);
+
+          tlScroll.addEventListener('touchstart', e => {
+            if (e.touches.length === 2) {
+              pinching = true;
+              startDist = Math.max(16, touchDist(e.touches));
+              startPx = state.pxPerSec || 30;
+              anchorTime = state.currentTime || 0;
+            }
+          }, { passive: true });
+
+          tlScroll.addEventListener('touchmove', e => {
+            if (!pinching || e.touches.length !== 2) return;
+            e.preventDefault();
+            const ratio = touchDist(e.touches) / startDist;
+            const nextPx = Math.max(6, Math.min(220, Number((startPx * ratio).toFixed(1))));
+            if (Math.abs(nextPx - state.pxPerSec) < 0.25) return;
+            state.pxPerSec = nextPx;
+            if (!rafPending) {
+              rafPending = true;
+              requestAnimationFrame(() => {
+                rafPending = false;
+                renderTimeline();
+                scrollTimelineToTime(anchorTime);
+                const pct = Math.round((state.pxPerSec / 30) * 100);
+                flashZoom('Timeline Zoom: ' + pct + '%');
+              });
+            }
+          }, { passive: false });
+
+          const endPinch = e => {
+            if (e.touches.length < 2 && pinching) {
+              pinching = false;
+              renderTimeline();
+              scrollTimelineToTime(anchorTime);
+            }
+          };
+          tlScroll.addEventListener('touchend', endPinch, { passive: true });
+          tlScroll.addEventListener('touchcancel', endPinch, { passive: true });
+
+          tlScroll.addEventListener('wheel', e => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.15 : 0.87;
+            state.pxPerSec = Math.max(6, Math.min(220, Number(((state.pxPerSec || 30) * factor).toFixed(1))));
+            renderTimeline();
+            scrollTimelineToTime(state.currentTime || 0);
+            flashZoom('Timeline Zoom: ' + Math.round((state.pxPerSec / 30) * 100) + '%');
+          }, { passive: false });
+        }
+
+        const zIn = $('zoomInBtn'), zOut = $('zoomOutBtn');
+        if (zIn) zIn.onclick = () => {
+          state.pxPerSec = Math.min(220, Math.round((state.pxPerSec || 30) * 1.35));
+          renderTimeline(); scrollTimelineToTime(state.currentTime || 0);
+          flashZoom('Timeline Zoom: ' + Math.round((state.pxPerSec / 30) * 100) + '%');
+        };
+        if (zOut) zOut.onclick = () => {
+          state.pxPerSec = Math.max(6, Math.round((state.pxPerSec || 30) * 0.74));
+          renderTimeline(); scrollTimelineToTime(state.currentTime || 0);
+          flashZoom('Timeline Zoom: ' + Math.round((state.pxPerSec / 30) * 100) + '%');
+        };
+
+        // 3. FIX CROP RENDERING (NO MORE STRETCHING — TRUE EDGE CROP IN PREVIEW + EXPORT!)
+        const _wk12 = document.createElement('canvas'), _wk12G = _wk12.getContext('2d', { willReadFrequently: true });
+        const _mk12 = document.createElement('canvas'), _mk12G = _mk12.getContext('2d');
+
+        drawPixelProcessed = function(g, W, H, srcEl, item) {
+          g.clearRect(0, 0, W, H);
+          const sw = srcEl.videoWidth || srcEl.naturalWidth || W;
+          const sh = srcEl.videoHeight || srcEl.naturalHeight || H;
+          const sc = Math.min(W / sw, H / sh), dw = sw * sc, dh = sh * sc, dx = (W - dw) / 2, dy = (H - dh) / 2;
+          _wk12.width = W; _wk12.height = H; _wk12G.clearRect(0, 0, W, H);
+
+          if (item.fx === 'mirror_h') {
+            _wk12G.drawImage(srcEl, 0, 0, sw / 2, sh, dx, dy, dw / 2, dh);
+            _wk12G.save(); _wk12G.translate(W, 0); _wk12G.scale(-1, 1);
+            _wk12G.drawImage(srcEl, 0, 0, sw / 2, sh, dx, dy, dw / 2, dh); _wk12G.restore();
+          } else if (item.fx === 'mirror_v') {
+            _wk12G.drawImage(srcEl, 0, 0, sw, sh / 2, dx, dy, dw, dh / 2);
+            _wk12G.save(); _wk12G.translate(0, H); _wk12G.scale(1, -1);
+            _wk12G.drawImage(srcEl, 0, 0, sw, sh / 2, dx, dy, dw, dh / 2); _wk12G.restore();
+          } else if (item.fx === 'dual_split') {
+            _wk12G.drawImage(srcEl, dx, 0, dw, H / 2); _wk12G.drawImage(srcEl, dx, H / 2, dw, H / 2);
+          } else if (item.fx === 'quad_split') {
+            _wk12G.drawImage(srcEl, 0, 0, W / 2, H / 2); _wk12G.drawImage(srcEl, W / 2, 0, W / 2, H / 2);
+            _wk12G.drawImage(srcEl, 0, H / 2, W / 2, H / 2); _wk12G.drawImage(srcEl, W / 2, H / 2, W / 2, H / 2);
+          } else {
+            _wk12G.drawImage(srcEl, 0, 0, sw, sh, dx, dy, dw, dh);
+          }
+
+          const cr = item.crop || defaultCrop();
+          const hasCrop = (cr.top || 0) > 0 || (cr.right || 0) > 0 || (cr.bottom || 0) > 0 || (cr.left || 0) > 0;
+          if (hasCrop) {
+            const cx1 = dx + ((cr.left || 0) / 100) * dw;
+            const cy1 = dy + ((cr.top || 0) / 100) * dh;
+            const cw1 = Math.max(4, dw * (1 - ((cr.left || 0) + (cr.right || 0)) / 100));
+            const ch1 = Math.max(4, dh * (1 - ((cr.top || 0) + (cr.bottom || 0)) / 100));
+            _wk12G.save();
+            _wk12G.globalCompositeOperation = 'destination-in';
+            _wk12G.fillStyle = '#000';
+            _wk12G.fillRect(cx1, cy1, cw1, ch1);
+            _wk12G.restore();
+          }
+
+          if (item.chroma?.enabled) {
+            const hex = item.chroma.color || '#00FF00';
+            const tr = parseInt(hex.slice(1, 3), 16), tg = parseInt(hex.slice(3, 5), 16), tb = parseInt(hex.slice(5, 7), 16);
+            const tol = (item.chroma.tolerance || 45) * 2.55, sm = Math.max(1, (item.chroma.smooth || 15) * 2.1), spill = (item.chroma.spill || 0) / 100;
+            const imgD = _wk12G.getImageData(0, 0, W, H), d = imgD.data;
+            for (let i = 0; i < d.length; i += 4) {
+              if (d[i + 3] === 0) continue;
+              const dist = Math.hypot(d[i] - tr, d[i + 1] - tg, d[i + 2] - tb);
+              if (dist < tol) d[i + 3] = 0;
+              else if (dist < tol + sm) {
+                d[i + 3] = Math.round(((dist - tol) / sm) * 255);
+                if (spill > 0 && tg > tr && tg > tb) d[i + 1] = Math.min(d[i + 1], Math.round((d[i] + d[i + 2]) * 0.5 + (d[i + 1] - (d[i] + d[i + 2]) * 0.5) * (1 - spill)));
+              }
+            }
+            _wk12G.putImageData(imgD, 0, 0);
+          }
+
+          if (item.eraserMaskImg) {
+            _wk12G.save(); _wk12G.globalCompositeOperation = 'destination-out';
+            _wk12G.drawImage(item.eraserMaskImg, 0, 0, W, H); _wk12G.restore();
+          }
+
+          if (item.mask && item.mask.type && item.mask.type !== 'none') {
+            _mk12.width = W; _mk12.height = H; _mk12G.clearRect(0, 0, W, H);
+            _mk12G.save();
+            if (item.mask.feather > 0) _mk12G.filter = `blur(${(item.mask.feather * 0.4).toFixed(1)}px)`;
+            drawMaskPath(_mk12G, W, H, item.mask); _mk12G.fillStyle = '#000'; _mk12G.fill(); _mk12G.restore();
+            _wk12G.save(); _wk12G.globalCompositeOperation = item.mask.invert ? 'destination-out' : 'destination-in';
+            _wk12G.drawImage(_mk12, 0, 0, W, H); _wk12G.restore();
+          }
+
+          const ch = item.chroma || defaultChroma(), st = item.style || defaultStyle();
+          const bw = (ch.enabled && ch.borderWidth > 0) ? ch.borderWidth : (st.borderWidth || 0);
+          const bc = (ch.enabled && ch.borderWidth > 0) ? (ch.borderColor || '#FFF') : (st.borderColor || '#FFF');
+          const sb = (ch.enabled && ch.shadowBlur > 0) ? ch.shadowBlur : (st.shadowBlur || 0);
+          const scCol = (ch.enabled && ch.shadowBlur > 0) ? (ch.shadowColor || '#000') : (st.shadowColor || '#000');
+          g.save();
+          if (sb > 0) {
+            g.shadowColor = scCol; g.shadowBlur = sb;
+            g.shadowOffsetX = ch.enabled ? (ch.shadowX || 0) : (st.shadowX || 0);
+            g.shadowOffsetY = ch.enabled ? (ch.shadowY || 6) : (st.shadowY || 6);
+          }
+          if (bw > 0 && (ch.enabled || item.eraserMaskImg)) {
+            g.save(); g.filter = `drop-shadow(0 0 0 ${bc})`;
+            for (let a = 0; a < 8; a++) { const ang = (Math.PI * 2 / 8) * a; g.drawImage(_wk12, Math.cos(ang) * bw, Math.sin(ang) * bw); }
+            g.restore();
+          }
+          g.drawImage(_wk12, 0, 0); g.restore();
+        };
+
+        // 4. INTERACTIVE MANUAL ON-SCREEN CROP BOX + ASPECT RATIO PRESETS
+        const CROP_RATIOS = [
+          { id: 'free', name: 'Free', r: 0 },
+          { id: '1:1', name: '1:1', r: 1 },
+          { id: '4:5', name: '4:5', r: 4 / 5 },
+          { id: '9:16', name: '9:16', r: 9 / 16 },
+          { id: '16:9', name: '16:9', r: 16 / 9 },
+          { id: '3:4', name: '3:4', r: 3 / 4 },
+          { id: '4:3', name: '4:3', r: 4 / 3 },
+          { id: '2:3', name: '2:3', r: 2 / 3 },
+          { id: '3:2', name: '3:2', r: 3 / 2 }
+        ];
+        let activeCropRatioId = 'free';
+        let _cropDragActive = false;
+
+        let cropGizmo = $('ieCropGizmo');
+        if (!cropGizmo && vpBox) {
+          cropGizmo = document.createElement('div');
+          cropGizmo.id = 'ieCropGizmo';
+          cropGizmo.className = 'ie-crop-gizmo';
+          vpBox.appendChild(cropGizmo);
+        }
+
+        function getVisualMetrics(item, isOv) {
+          const W = vpBox?.clientWidth || 300, H = vpBox?.clientHeight || 400;
+          const med = item?.mediaId ? mediaPool.get(item.mediaId) : null;
+          const sEl = med?.type === 'video' ? (isOv ? med.videoEl : $('videoPlayer')) : med?.imgEl;
+          const sw = sEl?.videoWidth || sEl?.naturalWidth || W;
+          const sh = sEl?.videoHeight || sEl?.naturalHeight || H;
+          if (isOv) {
+            const kf = evalKeyframes(item, Math.max(0, state.currentTime - (item.start || 0)));
+            const lw = Math.round(W * Math.max(0.1, kf.scale));
+            const lh = Math.round(lw * (sh / sw));
+            return { cx: (kf.x / 100) * W, cy: (kf.y / 100) * H, lw, lh, rot: kf.rotate || 0, sw, sh };
+          } else {
+            const sched = getClipSchedule();
+            const entry = sched.find(e => e.clip.id === item.id);
+            const kf = evalKeyframes(item, entry ? Math.max(0, state.currentTime - entry.start) : 0);
+            const sc = Math.min(W / sw, H / sh) * Math.max(0.2, kf.scale || 1);
+            return { cx: (kf.x / 100) * W, cy: (kf.y / 100) * H, lw: sw * sc, lh: sh * sc, rot: kf.rotate || 0, sw, sh };
+          }
+        }
+
+        function applyCropRatio(item, isOv, ratioId) {
+          activeCropRatioId = ratioId;
+          const cr = item.crop || (item.crop = defaultCrop());
+          const preset = CROP_RATIOS.find(x => x.id === ratioId);
+          if (!preset || !preset.r) return;
+          const { sw, sh } = getVisualMetrics(item, isOv);
+          const srcAspect = sw / Math.max(1, sh);
+          const tgt = preset.r;
+          let wPct = 100, hPct = 100;
+          if (srcAspect > tgt) {
+            wPct = Math.max(10, Math.min(100, (tgt / srcAspect) * 100));
+          } else {
+            hPct = Math.max(10, Math.min(100, (srcAspect / tgt) * 100));
+          }
+          cr.left = Math.round((100 - wPct) / 2);
+          cr.right = Math.round(100 - wPct - cr.left);
+          cr.top = Math.round((100 - hPct) / 2);
+          cr.bottom = Math.round(100 - hPct - cr.top);
+        }
+
+        function syncCropSlidersUI(cr) {
+          [['crT', 'crTV', cr.top], ['crB', 'crBV', cr.bottom], ['crL', 'crLV', cr.left], ['crR', 'crRV', cr.right]].forEach(([s, v, val]) => {
+            if ($(s)) $(s).value = Math.round(val || 0);
+            if ($(v)) $(v).textContent = Math.round(val || 0) + '%';
+          });
+        }
+
+        function renderCropGizmo() {
+          if (!cropGizmo) return;
+          const isCropOpen = state.activeTool === 'crop';
+          const isOv = state.selected?.track === 'overlay';
+          const item = (isOv || state.selected?.track === 'clip') ? getSelectedItem() : (state.clips[0] || null);
+          if (!isCropOpen || !item) {
+            cropGizmo.classList.remove('show');
+            cropGizmo.innerHTML = '';
+            return;
+          }
+          const cr = item.crop || (item.crop = defaultCrop());
+          const met = getVisualMetrics(item, isOv);
+          cropGizmo.classList.add('show');
+
+          const lPct = cr.left || 0, rPct = cr.right || 0, tPct = cr.top || 0, bPct = cr.bottom || 0;
+          const wPct = Math.max(8, 100 - lPct - rPct), hPct = Math.max(8, 100 - tPct - bPct);
+          const tagTxt = (activeCropRatioId !== 'free' ? activeCropRatioId + ' • ' : '') + Math.round(wPct) + '% × ' + Math.round(hPct) + '%';
+
+          cropGizmo.innerHTML =
+            `<div class="ie-crop-stage" style="left:${met.cx}px;top:${met.cy}px;width:${met.lw}px;height:${met.lh}px;transform:translate(-50%,-50%) rotate(${met.rot}deg);">` +
+              `<div class="ie-crop-win" id="ieCropWin" style="left:${lPct}%;top:${tPct}%;width:${wPct}%;height:${hPct}%;">` +
+                `<div class="ie-crop-grid"></div>` +
+                `<div class="ie-crop-tag" id="ieCropTag">${tagTxt}</div>` +
+                `<div class="ie-ch c tl" data-cm="tl"></div><div class="ie-ch c tr" data-cm="tr"></div>` +
+                `<div class="ie-ch c bl" data-cm="bl"></div><div class="ie-ch c br" data-cm="br"></div>` +
+                `<div class="ie-ch e et" data-cm="t"></div><div class="ie-ch e eb" data-cm="b"></div>` +
+                `<div class="ie-ch e el" data-cm="l"></div><div class="ie-ch e er" data-cm="r"></div>` +
+              `</div>` +
+            `</div>`;
+
+          const winEl = $('ieCropWin'), tagEl = $('ieCropTag');
+          const bindCropHandle = (el, mode) => {
+            if (!el) return;
+            el.onpointerdown = e => {
+              e.stopPropagation(); e.preventDefault();
+              el.setPointerCapture(e.pointerId);
+              _cropDragActive = true;
+              const sx = e.clientX, sy = e.clientY;
+              const oL = cr.left || 0, oR = cr.right || 0, oT = cr.top || 0, oB = cr.bottom || 0;
+              const oW = 100 - oL - oR, oH = 100 - oT - oB;
+              const rad = -met.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+              const lockR = (CROP_RATIOS.find(x => x.id === activeCropRatioId) || {}).r || 0;
+              const srcAsp = met.sw / Math.max(1, met.sh);
+
+              const onMv = mv => {
+                const rdx = mv.clientX - sx, rdy = mv.clientY - sy;
+                const dxPct = ((rdx * cs - rdy * sn) / Math.max(20, met.lw)) * 100;
+                const dyPct = ((rdx * sn + rdy * cs) / Math.max(20, met.lh)) * 100;
+
+                if (mode === 'pan') {
+                  const nl = Math.max(0, Math.min(100 - oW, oL + dxPct));
+                  const nt = Math.max(0, Math.min(100 - oH, oT + dyPct));
+                  cr.left = Math.round(nl); cr.right = Math.round(100 - oW - nl);
+                  cr.top = Math.round(nt); cr.bottom = Math.round(100 - oH - nt);
+                } else {
+                  let nL = oL, nR = oR, nT = oT, nB = oB;
+                  if (mode.includes('l')) nL = Math.max(0, Math.min(100 - nR - 10, oL + dxPct));
+                  if (mode.includes('r')) nR = Math.max(0, Math.min(100 - nL - 10, oR - dxPct));
+                  if (mode.includes('t')) nT = Math.max(0, Math.min(100 - nB - 10, oT + dyPct));
+                  if (mode.includes('b')) nB = Math.max(0, Math.min(100 - nT - 10, oB - dyPct));
+
+                  if (lockR > 0 && mode.length === 2) {
+                    const curW = Math.max(10, 100 - nL - nR);
+                    let reqH = curW * (srcAsp / lockR);
+                    const maxH = mode.includes('t') ? (100 - oB) : (100 - oT);
+                    if (reqH > maxH) {
+                      reqH = maxH;
+                      const adjW = reqH * (lockR / srcAsp);
+                      if (mode.includes('l')) nL = Math.max(0, 100 - oR - adjW);
+                      else nR = Math.max(0, 100 - oL - adjW);
+                    }
+                    if (mode.includes('t')) nT = Math.max(0, 100 - oB - reqH);
+                    else nB = Math.max(0, 100 - oT - reqH);
+                  } else if (mode.length === 1 && lockR > 0) {
+                    activeCropRatioId = 'free';
+                    toolTray.querySelectorAll('[data-crp-r]').forEach(b => b.classList.toggle('active', b.dataset.crpR === 'free'));
+                  }
+
+                  cr.left = Math.max(0, Math.round(nL)); cr.right = Math.max(0, Math.round(nR));
+                  cr.top = Math.max(0, Math.round(nT)); cr.bottom = Math.max(0, Math.round(nB));
+                }
+
+                const nw = Math.max(8, 100 - cr.left - cr.right), nh = Math.max(8, 100 - cr.top - cr.bottom);
+                winEl.style.left = cr.left + '%'; winEl.style.top = cr.top + '%';
+                winEl.style.width = nw + '%'; winEl.style.height = nh + '%';
+                if (tagEl) tagEl.textContent = (activeCropRatioId !== 'free' ? activeCropRatioId + ' • ' : '') + Math.round(nw) + '% × ' + Math.round(nh) + '%';
+                syncCropSlidersUI(cr);
+                if (isOv) renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+                else syncMonitor(false);
+              };
+
+              const onUp = () => {
+                _cropDragActive = false;
+                el.removeEventListener('pointermove', onMv);
+                el.removeEventListener('pointerup', onUp);
+                el.removeEventListener('pointercancel', onUp);
+                pushUndo(); syncMonitor(false);
+              };
+              el.addEventListener('pointermove', onMv);
+              el.addEventListener('pointerup', onUp);
+              el.addEventListener('pointercancel', onUp);
+            };
+          };
+
+          bindCropHandle(winEl, 'pan');
+          cropGizmo.querySelectorAll('[data-cm]').forEach(h => bindCropHandle(h, h.dataset.cm));
+        }
+
+        const _v11Sync = syncMonitor;
+        syncMonitor = function(forceSeek = false) {
+          _v11Sync(forceSeek);
+          const sched = getClipSchedule();
+          const act = sched.find(e => state.currentTime >= e.start && state.currentTime < e.end) || sched[sched.length - 1] || null;
+          if (act && act.clip.crop) {
+            const cr = act.clip.crop;
+            const hasCr = (cr.top || 0) > 0 || (cr.right || 0) > 0 || (cr.bottom || 0) > 0 || (cr.left || 0) > 0;
+            if (hasCr) {
+              const med = mediaPool.get(act.clip.mediaId);
+              const vp = $('videoPlayer'), pp = $('photoPlayer'), fxc = $('fxProcessCanvas'), ms = $('mediaStage');
+              const srcEl = med?.type === 'video' ? (vp && vp.readyState >= 2 ? vp : null) : med?.imgEl;
+              if (srcEl && fxc) {
+                if (ms) ms.style.clipPath = 'none';
+                if (vp) vp.style.display = 'none';
+                if (pp) pp.style.display = 'none';
+                fxc.style.display = 'block';
+                drawPixelProcessed(fxc.getContext('2d'), fxc.width, fxc.height, srcEl, act.clip);
+              }
+            }
+          }
+          if (!_cropDragActive) renderCropGizmo();
+        };
+
+        const _v11CloseTray = closeToolTray;
+        closeToolTray = function() { _v11CloseTray(); renderCropGizmo(); };
+
+        const _v11OpenTray = openToolTray;
+        openToolTray = function(id) {
+          if (id !== 'crop') {
+            _v11OpenTray(id);
+            renderCropGizmo();
+            return;
+          }
+          state.activeTool = 'crop';
+          setChromaBallVisible(false);
+          toolTray.classList.add('open');
+          renderToolbar();
+          const c = ensureEditableVisual();
+          if (!c) { closeToolTray(); return; }
+          const isOv = state.selected?.track === 'overlay';
+          const cr = c.crop || (c.crop = defaultCrop());
+
+          toolTray.innerHTML =
+            `<div class="tray-head"><span class="tray-title">Pro Crop (Drag Edges on Screen + Ratios)</span><button class="tray-done" id="trayDoneBtn">✓ Done</button></div>` +
+            `<div class="scroll-row" style="margin-bottom:8px;">` +
+              CROP_RATIOS.map(r => `<button class="btn ${activeCropRatioId === r.id ? 'active' : ''}" data-crp-r="${r.id}">${r.name}</button>`).join('') +
+              `<button class="btn" id="crResetBtn">Reset</button>` +
+            `</div>` +
+            `<div class="row">` +
+              `<div style="flex:1;"><div class="slider-head"><span>Top</span><span id="crTV">${cr.top || 0}%</span></div><input type="range" id="crT" min="0" max="85" value="${cr.top || 0}" /></div>` +
+              `<div style="flex:1;"><div class="slider-head"><span>Bottom</span><span id="crBV">${cr.bottom || 0}%</span></div><input type="range" id="crB" min="0" max="85" value="${cr.bottom || 0}" /></div>` +
+            `</div>` +
+            `<div class="row" style="margin-bottom:0;">` +
+              `<div style="flex:1;"><div class="slider-head"><span>Left</span><span id="crLV">${cr.left || 0}%</span></div><input type="range" id="crL" min="0" max="85" value="${cr.left || 0}" /></div>` +
+              `<div style="flex:1;"><div class="slider-head"><span>Right</span><span id="crRV">${cr.right || 0}%</span></div><input type="range" id="crR" min="0" max="85" value="${cr.right || 0}" /></div>` +
+            `</div>`;
+
+          toolTray.querySelectorAll('[data-crp-r]').forEach(b => b.onclick = () => {
+            applyCropRatio(c, isOv, b.dataset.crpR);
+            pushUndo(); openToolTray('crop'); syncMonitor(false);
+          });
+          onClick('crResetBtn', () => {
+            activeCropRatioId = 'free';
+            c.crop = defaultCrop();
+            pushUndo(); openToolTray('crop'); syncMonitor(false);
+          });
+          [['crT', 'crTV', 'top'], ['crB', 'crBV', 'bottom'], ['crL', 'crLV', 'left'], ['crR', 'crRV', 'right']].forEach(([sl, vl, k]) => {
+            if ($(sl)) $(sl).oninput = e => {
+              activeCropRatioId = 'free';
+              const opp = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[k];
+              const maxV = Math.max(0, 90 - (c.crop[opp] || 0));
+              const v = Math.min(maxV, Number(e.target.value));
+              c.crop[k] = v; e.target.value = v;
+              if ($(vl)) $(vl).textContent = v + '%';
+              syncMonitor(false);
+            };
+          });
+          onClick('trayDoneBtn', closeToolTray);
+          syncMonitor(false);
+        };
+
+        try { renderTimeline(); syncMonitor(false); } catch (_) {}
+      };
+
+      const waitV11 = (tries = 0) => {
+        if (window.__ieV11Ready || tries > 30) bootV12();
+        else setTimeout(() => waitV11(tries + 1), 25);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => waitV11(0), { once: true });
+      else waitV11(0);
+    })();
+
  })();
   </script>
 </body>
