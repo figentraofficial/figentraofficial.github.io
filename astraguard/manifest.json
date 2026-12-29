@@ -1,1 +1,25 @@
-
+{
+  "name": "Varnovya: AstraGuard",
+  "short_name": "AstraGuard",
+  "description": "3D Superhero Multiverse Action Runner by Figentra. 8 Free Heroes, 10 Ancient Astras, 6 Cosmic Gems, 6 Worlds & Immortal Boss MWOSA.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#060914",
+  "theme_color": "#0b132b",
+  "icons": [
+    {
+      "src": "./heroes/veer.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "./heroes/garud.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
