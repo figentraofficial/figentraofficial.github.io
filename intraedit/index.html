@@ -1456,7 +1456,530 @@
     const startApp=()=>{
       try{fitMonitor();renderToolbar();renderTimeline();}catch(err){showBootErr(err?.message||err);}
       bootIntraEdit().catch(err=>showBootErr(err?.message||err));
-    };
+      /* === INTRAEDIT v10 UPGRADE: FREE-HAND STAGE + TIMELINE DRAG + PRO MASK === */
+    (() => {
+      const upCss = document.createElement('style');
+      upCss.textContent =
+        '.tl-block.selected{touch-action:none!important;cursor:grab}' +
+        '.tl-block.ie-drag{opacity:.9;z-index:25!important;box-shadow:0 0 0 2px #FACC15!important;cursor:grabbing}' +
+        '.ov-item,.ov-pip-hit{touch-action:none!important;user-select:none}' +
+        '.ov-pip-hit.selected{border:1.5px solid #38BDF8;background:rgba(56,189,248,.06);border-radius:4px}' +
+        '.ie-hdl{position:absolute;width:22px;height:22px;border-radius:50%;border:2px solid #FFF;color:#FFF;font-size:11px;font-weight:900;display:grid;place-items:center;touch-action:none;z-index:22;box-shadow:0 2px 6px rgba(0,0,0,.75)}' +
+        '.ie-hdl.del{left:-11px;top:-11px;background:#DC2626;cursor:pointer}' +
+        '.ie-hdl.rot{right:-11px;top:-11px;background:#2563EB;cursor:grab}' +
+        '.ie-hdl.rsz{right:-11px;bottom:-11px;background:#14B8A6;color:#042F2E;cursor:nwse-resize}' +
+        '.ie-mgizmo{position:absolute;inset:0;z-index:16;pointer-events:none;display:none}' +
+        '.ie-mgizmo.show{display:block}' +
+        '.ie-mbox{position:absolute;transform:translate(-50%,-50%);border:2px dashed #FACC15;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:auto;touch-action:none;cursor:move}' +
+        '.ie-mline{position:absolute;left:-150%;right:-150%;top:50%;height:2px;background:#FACC15;box-shadow:0 0 4px #000;pointer-events:none}' +
+        '.ie-mh{position:absolute;width:22px;height:22px;border-radius:50%;background:#FACC15;color:#0B0F19;border:2px solid #0B0F19;font-size:11px;font-weight:900;display:grid;place-items:center;pointer-events:auto;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.8)}' +
+        '.ie-mh.rw{right:-11px;top:50%;transform:translateY(-50%);cursor:ew-resize}' +
+        '.ie-mh.rh{left:50%;bottom:-11px;transform:translateX(-50%);cursor:ns-resize}' +
+        '.ie-mh.rot{left:50%;top:-30px;transform:translateX(-50%);background:#38BDF8;cursor:grab}' +
+        '.ie-mh.fth{left:50%;bottom:-32px;transform:translateX(-50%);background:#A78BFA;font-size:10px;cursor:ns-resize}';
+      document.head.appendChild(upCss);
+
+      if (!MASK_SHAPES.some(m => m.id === 'rect')) {
+        MASK_SHAPES.splice(3, 0,
+          {id:'rect',name:'Rect',svg:'<svg viewBox="0 0 36 36"><rect x="4" y="8" width="28" height="20" fill="currentColor"/></svg>'},
+          {id:'mirror',name:'Mirror',svg:'<svg viewBox="0 0 36 36"><rect x="4" y="11" width="28" height="14" fill="currentColor"/><line x1="4" y1="11" x2="32" y2="11" stroke="#FACC15" stroke-width="2"/><line x1="4" y1="25" x2="32" y2="25" stroke="#FACC15" stroke-width="2"/></svg>'}
+        );
+      }
+
+      const normMask = m => {
+        if (!m) return {type:'none',size:80,x:50,y:50,w:80,h:80,angle:0,round:16,feather:0,invert:false};
+        if (m.x === undefined) m.x = 50;
+        if (m.y === undefined) m.y = 50;
+        if (m.w === undefined) m.w = m.size || 80;
+        if (m.h === undefined) m.h = m.size || 80;
+        if (m.angle === undefined) m.angle = 0;
+        if (m.round === undefined) m.round = 16;
+        return m;
+      };
+
+      const _mBuf = document.createElement('canvas'), _mCtx = _mBuf.getContext('2d');
+      let _stageDrag = false;
+
+      drawMaskPath = function(g, W, H, rawM) {
+        const m = normMask(rawM);
+        const cx = (m.x / 100) * W, cy = (m.y / 100) * H;
+        const rw = Math.max(8, (m.w / 100) * W), rh = Math.max(8, (m.h / 100) * H);
+        g.save();
+        g.translate(cx, cy);
+        g.rotate((m.angle || 0) * Math.PI / 180);
+        g.beginPath();
+        if (m.type === 'circle') g.ellipse(0, 0, rw / 2, rh / 2, 0, 0, Math.PI * 2);
+        else if (m.type === 'rect') g.rect(-rw / 2, -rh / 2, rw, rh);
+        else if (m.type === 'rounded') {
+          const rad = Math.min(rw, rh) * Math.max(0, Math.min(0.5, (m.round ?? 16) / 100));
+          if (g.roundRect) g.roundRect(-rw / 2, -rh / 2, rw, rh, rad); else g.rect(-rw / 2, -rh / 2, rw, rh);
+        } else if (m.type === 'linear') {
+          const big = Math.max(W, H) * 3; g.rect(-big / 2, -big, big, big);
+        } else if (m.type === 'mirror') {
+          const big = Math.max(W, H) * 3; g.rect(-big / 2, -rh / 2, big, rh);
+        } else if (m.type === 'diamond') {
+          g.moveTo(0, -rh / 2); g.lineTo(rw / 2, 0); g.lineTo(0, rh / 2); g.lineTo(-rw / 2, 0); g.closePath();
+        } else if (m.type === 'hexagon') {
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i - Math.PI / 2;
+            const px = Math.cos(a) * rw / 2, py = Math.sin(a) * rh / 2;
+            i ? g.lineTo(px, py) : g.moveTo(px, py);
+          }
+          g.closePath();
+        } else if (m.type === 'star') {
+          for (let i = 0; i < 10; i++) {
+            const r = i % 2 ? 0.42 : 1, a = (Math.PI / 5) * i - Math.PI / 2;
+            const px = Math.cos(a) * (rw / 2) * r, py = Math.sin(a) * (rh / 2) * r;
+            i ? g.lineTo(px, py) : g.moveTo(px, py);
+          }
+          g.closePath();
+        } else if (m.type === 'heart') {
+          const hw = rw / 2, hh = rh / 2;
+          g.moveTo(0, hh * 0.85);
+          g.bezierCurveTo(-hw * 1.2, hh * 0.1, -hw * 1.1, -hh * 0.9, 0, -hh * 0.25);
+          g.bezierCurveTo(hw * 1.1, -hh * 0.9, hw * 1.2, hh * 0.1, 0, hh * 0.85);
+        } else if (m.type === 'arch') {
+          const hw = rw / 2, hh = rh / 2, rad = Math.min(hw, hh);
+          g.arc(0, -hh + rad, hw, Math.PI, 0); g.lineTo(hw, hh); g.lineTo(-hw, hh); g.closePath();
+        } else { g.rect(-W / 2, -H / 2, W, H); }
+        g.restore();
+      };
+
+      drawPixelProcessed = function(g, W, H, srcEl, item) {
+        g.clearRect(0, 0, W, H);
+        const sw = srcEl.videoWidth || srcEl.naturalWidth || W;
+        const sh = srcEl.videoHeight || srcEl.naturalHeight || H;
+        const sc = Math.min(W / sw, H / sh), dw = sw * sc, dh = sh * sc, dx = (W - dw) / 2, dy = (H - dh) / 2;
+        _wk.width = W; _wk.height = H; _wkG.clearRect(0, 0, W, H);
+        const cr = item.crop || defaultCrop();
+        const sx = (cr.left / 100) * sw, sy = (cr.top / 100) * sh;
+        const cw = Math.max(4, sw * (1 - (cr.left + cr.right) / 100)), cropH = Math.max(4, sh * (1 - (cr.top + cr.bottom) / 100));
+        if (item.fx === 'mirror_h') {
+          _wkG.drawImage(srcEl, 0, 0, sw / 2, sh, dx, dy, dw / 2, dh);
+          _wkG.save(); _wkG.translate(W, 0); _wkG.scale(-1, 1); _wkG.drawImage(srcEl, 0, 0, sw / 2, sh, dx, dy, dw / 2, dh); _wkG.restore();
+        } else if (item.fx === 'mirror_v') {
+          _wkG.drawImage(srcEl, 0, 0, sw, sh / 2, dx, dy, dw, dh / 2);
+          _wkG.save(); _wkG.translate(0, H); _wkG.scale(1, -1); _wkG.drawImage(srcEl, 0, 0, sw, sh / 2, dx, dy, dw, dh / 2); _wkG.restore();
+        } else if (item.fx === 'dual_split') {
+          _wkG.drawImage(srcEl, dx, 0, dw, H / 2); _wkG.drawImage(srcEl, dx, H / 2, dw, H / 2);
+        } else if (item.fx === 'quad_split') {
+          _wkG.drawImage(srcEl, 0, 0, W / 2, H / 2); _wkG.drawImage(srcEl, W / 2, 0, W / 2, H / 2);
+          _wkG.drawImage(srcEl, 0, H / 2, W / 2, H / 2); _wkG.drawImage(srcEl, W / 2, H / 2, W / 2, H / 2);
+        } else { _wkG.drawImage(srcEl, sx, sy, cw, cropH, dx, dy, dw, dh); }
+        if (item.chroma?.enabled) {
+          const hex = item.chroma.color || '#00FF00';
+          const tr = parseInt(hex.slice(1, 3), 16), tg = parseInt(hex.slice(3, 5), 16), tb = parseInt(hex.slice(5, 7), 16);
+          const tol = (item.chroma.tolerance || 45) * 2.55, sm = Math.max(1, (item.chroma.smooth || 15) * 2.1), spill = (item.chroma.spill || 0) / 100;
+          const imgD = _wkG.getImageData(0, 0, W, H), d = imgD.data;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] === 0) continue;
+            const dist = Math.hypot(d[i] - tr, d[i + 1] - tg, d[i + 2] - tb);
+            if (dist < tol) d[i + 3] = 0;
+            else if (dist < tol + sm) {
+              d[i + 3] = Math.round(((dist - tol) / sm) * 255);
+              if (spill > 0 && tg > tr && tg > tb) d[i + 1] = Math.min(d[i + 1], Math.round((d[i] + d[i + 2]) * .5 + (d[i + 1] - (d[i] + d[i + 2]) * .5) * (1 - spill)));
+            }
+          }
+          _wkG.putImageData(imgD, 0, 0);
+        }
+        if (item.eraserMaskImg) {
+          _wkG.save(); _wkG.globalCompositeOperation = 'destination-out';
+          _wkG.drawImage(item.eraserMaskImg, 0, 0, W, H); _wkG.restore();
+        }
+        if (item.mask && item.mask.type && item.mask.type !== 'none') {
+          _mBuf.width = W; _mBuf.height = H; _mCtx.clearRect(0, 0, W, H);
+          _mCtx.save();
+          if (item.mask.feather > 0) _mCtx.filter = `blur(${(item.mask.feather * 0.4).toFixed(1)}px)`;
+          drawMaskPath(_mCtx, W, H, item.mask); _mCtx.fillStyle = '#000'; _mCtx.fill(); _mCtx.restore();
+          _wkG.save(); _wkG.globalCompositeOperation = item.mask.invert ? 'destination-out' : 'destination-in';
+          _wkG.drawImage(_mBuf, 0, 0, W, H); _wkG.restore();
+        }
+        const ch = item.chroma || defaultChroma(), st = item.style || defaultStyle();
+        const bw = (ch.enabled && ch.borderWidth > 0) ? ch.borderWidth : (st.borderWidth || 0);
+        const bc = (ch.enabled && ch.borderWidth > 0) ? (ch.borderColor || '#FFF') : (st.borderColor || '#FFF');
+        const sb = (ch.enabled && ch.shadowBlur > 0) ? ch.shadowBlur : (st.shadowBlur || 0);
+        const scCol = (ch.enabled && ch.shadowBlur > 0) ? (ch.shadowColor || '#000') : (st.shadowColor || '#000');
+        g.save();
+        if (sb > 0) {
+          g.shadowColor = scCol; g.shadowBlur = sb;
+          g.shadowOffsetX = ch.enabled ? (ch.shadowX || 0) : (st.shadowX || 0);
+          g.shadowOffsetY = ch.enabled ? (ch.shadowY || 6) : (st.shadowY || 6);
+        }
+        if (bw > 0 && (ch.enabled || item.eraserMaskImg)) {
+          g.save(); g.filter = `drop-shadow(0 0 0 ${bc})`;
+          for (let a = 0; a < 8; a++) { const ang = (Math.PI * 2 / 8) * a; g.drawImage(_wk, Math.cos(ang) * bw, Math.sin(ang) * bw); }
+          g.restore();
+        }
+        g.drawImage(_wk, 0, 0); g.restore();
+      };
+
+      const _oldSync = syncMonitor;
+      function runSyncSafe(forceSeek) {
+        const sched = getClipSchedule();
+        const act = sched.find(e => state.currentTime >= e.start && state.currentTime < e.end) || sched[sched.length - 1] || null;
+        let tmpF = null;
+        if (act && act.clip.mask && act.clip.mask.type !== 'none' && !act.clip.mask.feather && !act.clip.mask.invert) {
+          tmpF = act.clip.mask.feather; act.clip.mask.feather = 0.001;
+        }
+        _oldSync(forceSeek);
+        if (act && tmpF !== null) act.clip.mask.feather = tmpF;
+      }
+      syncMonitor = function(forceSeek = false) {
+        runSyncSafe(forceSeek);
+        if (!_stageDrag) renderMaskGizmo();
+      };
+
+      let mGizmo = $('ieMGizmo');
+      if (!mGizmo) { mGizmo = document.createElement('div'); mGizmo.id = 'ieMGizmo'; mGizmo.className = 'ie-mgizmo'; viewportBox.appendChild(mGizmo); }
+
+      function renderMaskGizmo() {
+        const sel = (state.selected?.track === 'clip' || state.selected?.track === 'overlay') ? getSelectedItem() : (state.clips[0] || null);
+        if (state.activeTool !== 'mask' || !sel || !sel.mask || sel.mask.type === 'none') {
+          mGizmo.classList.remove('show'); mGizmo.innerHTML = ''; return;
+        }
+        const m = normMask(sel.mask), W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+        let lx = 0, ly = 0, lw = W, lh = H, lrot = 0;
+        if (state.selected?.track === 'overlay') {
+          const kf = evalKeyframes(sel, Math.max(0, state.currentTime - sel.start));
+          const med = mediaPool.get(sel.mediaId), sEl = med?.type === 'video' ? med.videoEl : med?.imgEl;
+          const sw = sEl?.videoWidth || sEl?.naturalWidth || 100, sh = sEl?.videoHeight || sEl?.naturalHeight || 100;
+          lw = Math.round(W * Math.max(0.1, kf.scale)); lh = Math.round(lw * (sh / sw));
+          lx = (kf.x / 100) * W - lw / 2; ly = (kf.y / 100) * H - lh / 2; lrot = kf.rotate || 0;
+        }
+        mGizmo.classList.add('show');
+        const cx = lx + (m.x / 100) * lw, cy = ly + (m.y / 100) * lh;
+        const bw = Math.max(24, (m.w / 100) * lw), bh = Math.max(24, (m.h / 100) * lh), isLin = m.type === 'linear';
+        mGizmo.innerHTML = `<div class="ie-mbox" id="ieMBox" style="left:${cx}px;top:${cy}px;width:${isLin?lw:bw}px;height:${isLin?34:bh}px;border-radius:${m.type==='circle'?'50%':m.type==='rounded'?'14px':'4px'};border:${isLin?'none':'2px dashed #FACC15'};transform:translate(-50%,-50%) rotate(${(m.angle||0)+lrot}deg);">${isLin?'<div class="ie-mline"></div>':''}<div class="ie-mh rot" id="ieMhRot">↻</div>${!isLin?'<div class="ie-mh rw" id="ieMhW">↔</div><div class="ie-mh rh" id="ieMhH">↕</div>':''}<div class="ie-mh fth" id="ieMhF">💧</div></div>`;
+        const box = $('ieMBox');
+        const bindMH = (el, mode) => {
+          if (!el) return;
+          el.onpointerdown = e => {
+            e.stopPropagation(); e.preventDefault(); el.setPointerCapture(e.pointerId); _stageDrag = true;
+            const sx = e.clientX, sy = e.clientY, ox = m.x, oy = m.y, ow = m.w, oh = m.h, ofth = m.feather || 0;
+            const r = viewportBox.getBoundingClientRect(), gcx = r.left + cx, gcy = r.top + cy;
+            const rad = -lrot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+            const onMv = mv => {
+              const rdx = mv.clientX - sx, rdy = mv.clientY - sy;
+              const dx = rdx * cs - rdy * sn, dy = rdx * sn + rdy * cs;
+              if (mode === 'move') {
+                m.x = Math.max(0, Math.min(100, ox + (dx / lw) * 100));
+                m.y = Math.max(0, Math.min(100, oy + (dy / lh) * 100));
+                if (Math.abs(m.x - 50) < 2.2) m.x = 50; if (Math.abs(m.y - 50) < 2.2) m.y = 50;
+              } else if (mode === 'w') { m.w = Math.max(8, Math.min(150, Math.round(ow + (dx / lw) * 200))); m.size = Math.round((m.w + m.h) / 2); }
+              else if (mode === 'h') { m.h = Math.max(8, Math.min(150, Math.round(oh + (dy / lh) * 200))); m.size = Math.round((m.w + m.h) / 2); }
+              else if (mode === 'rot') { m.angle = Math.round((Math.atan2(mv.clientY - gcy, mv.clientX - gcx) * 180 / Math.PI) + 90 - lrot); }
+              else if (mode === 'fth') { m.feather = Math.max(0, Math.min(100, Math.round(ofth + rdy * 0.6))); }
+              box.style.left = (lx + (m.x / 100) * lw) + 'px'; box.style.top = (ly + (m.y / 100) * lh) + 'px';
+              if (!isLin) { box.style.width = Math.max(24, (m.w / 100) * lw) + 'px'; box.style.height = Math.max(24, (m.h / 100) * lh) + 'px'; }
+              box.style.transform = `translate(-50%,-50%) rotate(${(m.angle || 0) + lrot}deg)`;
+              if ($('mkFV')) $('mkFV').textContent = (m.feather || 0) + '%'; if ($('mkFSl')) $('mkFSl').value = m.feather || 0;
+              if ($('mkAngV')) $('mkAngV').textContent = (m.angle || 0) + '°'; if ($('mkAngSl')) $('mkAngSl').value = m.angle || 0;
+              if ($('mkWV')) $('mkWV').textContent = Math.round(m.w) + '%'; if ($('mkWSl')) $('mkWSl').value = Math.round(m.w);
+              if ($('mkHV')) $('mkHV').textContent = Math.round(m.h) + '%'; if ($('mkHSl')) $('mkHSl').value = Math.round(m.h);
+              if (state.selected?.track === 'overlay') renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+              else runSyncSafe(false);
+            };
+            const onUp = () => { _stageDrag = false; el.removeEventListener('pointermove', onMv); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onUp); pushUndo(); syncMonitor(false); };
+            el.addEventListener('pointermove', onMv); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
+          };
+        };
+        bindMH(box, 'move'); bindMH($('ieMhW'), 'w'); bindMH($('ieMhH'), 'h'); bindMH($('ieMhRot'), 'rot'); bindMH($('ieMhF'), 'fth');
+      }
+
+      const _oldCloseTray = closeToolTray;
+      closeToolTray = function() { _oldCloseTray(); renderMaskGizmo(); };
+
+      const _oldOpenTray = openToolTray;
+      openToolTray = function(id) {
+        if (id !== 'mask') { _oldOpenTray(id); renderMaskGizmo(); return; }
+        state.activeTool = 'mask'; setChromaBallVisible(false); toolTray.classList.add('open'); renderToolbar();
+        const c = ensureEditableVisual(); if (!c) { closeToolTray(); return; }
+        const mk = normMask(c.mask || defaultMask()); c.mask = mk;
+        toolTray.innerHTML = `<div class="tray-head"><span class="tray-title">Pro Mask (Drag on Screen)</span><button class="tray-done" id="trayDoneBtn">✓ Done</button></div><div class="scroll-row" style="margin-bottom:7px;">${MASK_SHAPES.map(m => `<button class="mask-card ${mk.type===m.id?'active':''}" data-mk="${m.id}">${m.svg}<span class="chip-lbl">${m.name}</span></button>`).join('')}</div><div class="row"><div style="flex:1;"><div class="slider-head"><span>Width</span><span id="mkWV">${Math.round(mk.w)}%</span></div><input type="range" id="mkWSl" min="10" max="140" value="${Math.round(mk.w)}" /></div><div style="flex:1;"><div class="slider-head"><span>Height</span><span id="mkHV">${Math.round(mk.h)}%</span></div><input type="range" id="mkHSl" min="10" max="140" value="${Math.round(mk.h)}" /></div></div><div class="row"><div style="flex:1;"><div class="slider-head"><span>Angle</span><span id="mkAngV">${Math.round(mk.angle||0)}°</span></div><input type="range" id="mkAngSl" min="-180" max="180" value="${Math.round(mk.angle||0)}" /></div><div style="flex:1;"><div class="slider-head"><span>Feather</span><span id="mkFV">${Math.round(mk.feather||0)}%</span></div><input type="range" id="mkFSl" min="0" max="100" value="${Math.round(mk.feather||0)}" /></div></div><div class="row" style="margin-bottom:0;"><button class="btn full ${mk.invert?'active':''}" id="mkInvBtn">Invert: ${mk.invert?'ON':'OFF'}</button><button class="btn full" id="mkResetBtn">Reset</button></div>`;
+        toolTray.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { mk.type = b.dataset.mk; pushUndo(); openToolTray('mask'); syncMonitor(false); });
+        $('mkWSl').oninput = e => { mk.w = Number(e.target.value); mk.size = Math.round((mk.w + mk.h) / 2); $('mkWV').textContent = mk.w + '%'; syncMonitor(false); };
+        $('mkHSl').oninput = e => { mk.h = Number(e.target.value); mk.size = Math.round((mk.w + mk.h) / 2); $('mkHV').textContent = mk.h + '%'; syncMonitor(false); };
+        $('mkAngSl').oninput = e => { mk.angle = Number(e.target.value); $('mkAngV').textContent = mk.angle + '°'; syncMonitor(false); };
+        $('mkFSl').oninput = e => { mk.feather = Number(e.target.value); $('mkFV').textContent = mk.feather + '%'; syncMonitor(false); };
+        $('mkInvBtn').onclick = () => { mk.invert = !mk.invert; pushUndo(); openToolTray('mask'); syncMonitor(false); };
+        $('mkResetBtn').onclick = () => { Object.assign(mk, {x:50,y:50,w:80,h:80,size:80,angle:0,feather:0,invert:false}); pushUndo(); openToolTray('mask'); syncMonitor(false); };
+        onClick('trayDoneBtn', closeToolTray);
+        syncMonitor(false);
+      };
+
+      function syncKf(track, obj) {
+        if (!obj.keyframes || !obj.keyframes.length) return;
+        let lt = state.currentTime - (obj.start || 0);
+        if (track === 'clip') { const e = getClipSchedule().find(x => x.clip.id === obj.id); if (e) lt = state.currentTime - e.start; }
+        const kf = obj.keyframes.find(k => Math.abs(k.t - lt) < 0.14);
+        if (kf) { kf.x = obj.x; kf.y = obj.y; kf.scale = obj.scale ?? obj.zoom ?? 1; kf.rotate = obj.rotate ?? obj.rotation ?? 0; }
+      }
+
+      function addBoxHandles(el, track, obj) {
+        const del = document.createElement('div'); del.className = 'ie-hdl del'; del.textContent = '✕';
+        del.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); state.selected = {track, id: obj.id}; deleteSelected(); };
+        const rot = document.createElement('div'); rot.className = 'ie-hdl rot'; rot.textContent = '↻';
+        rot.onpointerdown = e => {
+          e.stopPropagation(); e.preventDefault(); rot.setPointerCapture(e.pointerId); _stageDrag = true;
+          const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const a0 = Math.atan2(e.clientY - cy, e.clientX - cx), r0 = obj.rotate ?? obj.rotation ?? 0;
+          const onMv = mv => {
+            const deg = Math.round(r0 + (Math.atan2(mv.clientY - cy, mv.clientX - cx) - a0) * 180 / Math.PI);
+            if (track === 'sticker') obj.rotation = deg; else obj.rotate = deg;
+            syncKf(track, obj); el.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+            if (track === 'overlay') renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+          };
+          const onUp = () => { _stageDrag = false; rot.removeEventListener('pointermove', onMv); rot.removeEventListener('pointerup', onUp); rot.removeEventListener('pointercancel', onUp); pushUndo(); syncMonitor(false); };
+          rot.addEventListener('pointermove', onMv); rot.addEventListener('pointerup', onUp); rot.addEventListener('pointercancel', onUp);
+        };
+        const rsz = document.createElement('div'); rsz.className = 'ie-hdl rsz'; rsz.textContent = '⤢';
+        rsz.onpointerdown = e => {
+          e.stopPropagation(); e.preventDefault(); rsz.setPointerCapture(e.pointerId); _stageDrag = true;
+          const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const d0 = Math.max(12, Math.hypot(e.clientX - cx, e.clientY - cy));
+          const v0 = track === 'overlay' ? (obj.scale || 0.48) : track === 'sticker' ? (obj.size || 30) : (obj.fontSize || 48);
+          const W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+          const onMv = mv => {
+            const rat = Math.max(0.2, Math.hypot(mv.clientX - cx, mv.clientY - cy) / d0);
+            if (track === 'overlay') {
+              obj.scale = Math.max(0.12, Math.min(2.5, v0 * rat));
+              const bw = Math.round(W * obj.scale), med = mediaPool.get(obj.mediaId), sEl = med?.type === 'video' ? med.videoEl : med?.imgEl;
+              el.style.width = bw + 'px'; el.style.height = Math.round(bw * ((sEl?.videoHeight || sEl?.naturalHeight || 3) / (sEl?.videoWidth || sEl?.naturalWidth || 4))) + 'px';
+              renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+            } else if (track === 'sticker') {
+              obj.size = Math.max(8, Math.min(95, Math.round(v0 * rat)));
+              const px = Math.round((obj.size / 100) * Math.min(W, H));
+              el.style.width = Math.round(px * (obj.aspect || 1)) + 'px'; el.style.height = px + 'px';
+            } else {
+              obj.fontSize = Math.max(14, Math.min(140, Math.round(v0 * rat)));
+              el.style.fontSize = Math.max(12, Math.round((obj.fontSize / 720) * W)) + 'px';
+            }
+            syncKf(track, obj);
+          };
+          const onUp = () => { _stageDrag = false; rsz.removeEventListener('pointermove', onMv); rsz.removeEventListener('pointerup', onUp); rsz.removeEventListener('pointercancel', onUp); pushUndo(); syncMonitor(false); };
+          rsz.addEventListener('pointermove', onMv); rsz.addEventListener('pointerup', onUp); rsz.addEventListener('pointercancel', onUp);
+        };
+        el.appendChild(del); el.appendChild(rot); el.appendChild(rsz);
+      }
+
+      bindOverlayDragAndPinch = function(el, track, obj) {
+        const ptrs = new Map(), svEl = $('snapV'), shEl = $('snapH');
+        let sx = 0, sy = 0, ox = 0, oy = 0, iDist = 1, iAng = 0, iSc = 1, iRot = 0, moved = false;
+        el.addEventListener('pointerdown', e => {
+          if (e.target.classList.contains('ie-hdl')) return;
+          e.stopPropagation(); el.setPointerCapture(e.pointerId); _stageDrag = true;
+          if (!state.selected || state.selected.track !== track || state.selected.id !== obj.id) {
+            state.selected = {track, id: obj.id};
+            overlayLayerDom.querySelectorAll('.selected').forEach(n => n.classList.remove('selected'));
+            el.classList.add('selected'); renderTimeline(); renderToolbar(); updateKfButtonState();
+          }
+          ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+          if (ptrs.size === 1) { sx = e.clientX; sy = e.clientY; ox = obj.x; oy = obj.y; moved = false; }
+          else if (ptrs.size === 2) {
+            const [p1, p2] = Array.from(ptrs.values());
+            iDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1; iAng = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            iSc = track === 'overlay' ? (obj.scale || 0.48) : track === 'sticker' ? (obj.size || 30) : (obj.fontSize || 48);
+            iRot = obj.rotate ?? obj.rotation ?? 0;
+          }
+        });
+        el.addEventListener('pointermove', e => {
+          if (!ptrs.has(e.pointerId)) return;
+          ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+          const r = viewportBox.getBoundingClientRect(), W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+          if (ptrs.size === 1) {
+            if (Math.hypot(e.clientX - sx, e.clientY - sy) > 2) moved = true;
+            let nx = Math.max(-20, Math.min(120, ox + ((e.clientX - sx) / r.width) * 100));
+            let ny = Math.max(-20, Math.min(120, oy + ((e.clientY - sy) / r.height) * 100));
+            const sv = Math.abs(nx - 50) < 2.2, sh = Math.abs(ny - 50) < 2.2;
+            if (sv) nx = 50; if (sh) ny = 50;
+            if (svEl) svEl.classList.toggle('show', sv); if (shEl) shEl.classList.toggle('show', sh);
+            obj.x = nx; obj.y = ny; syncKf(track, obj);
+            el.style.left = nx + '%'; el.style.top = ny + '%';
+            if (track === 'overlay') renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+          } else if (ptrs.size === 2) {
+            moved = true;
+            const [p1, p2] = Array.from(ptrs.values()), rat = Math.hypot(p2.x - p1.x, p2.y - p1.y) / iDist;
+            const deg = Math.round(iRot + ((Math.atan2(p2.y - p1.y, p2.x - p1.x) - iAng) * 180) / Math.PI);
+            if (track === 'overlay') {
+              obj.scale = Math.max(0.12, Math.min(2.5, iSc * rat)); obj.rotate = deg;
+              el.style.width = Math.round(W * obj.scale) + 'px'; el.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+              renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+            } else if (track === 'sticker') {
+              obj.size = Math.max(8, Math.min(95, Math.round(iSc * rat))); obj.rotation = deg;
+              const px = Math.round((obj.size / 100) * Math.min(W, H));
+              el.style.width = Math.round(px * (obj.aspect || 1)) + 'px'; el.style.height = px + 'px'; el.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+            } else {
+              obj.fontSize = Math.max(14, Math.min(140, Math.round(iSc * rat))); obj.rotate = deg;
+              el.style.fontSize = Math.max(12, Math.round((obj.fontSize / 720) * W)) + 'px'; el.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
+            }
+            syncKf(track, obj);
+          }
+        });
+        const fin = e => {
+          ptrs.delete(e.pointerId);
+          if (svEl) svEl.classList.remove('show'); if (shEl) shEl.classList.remove('show');
+          if (!ptrs.size) { _stageDrag = false; if (moved) pushUndo(); syncMonitor(false); }
+        };
+        el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+      };
+
+      const _oldRenderOvFx = renderOverlaysAndFx;
+      renderOverlaysAndFx = function(clip, lt, dur, trFlash) {
+        if (_stageDrag) {
+          renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+          drawFxOverlay(overlayFxCtx, overlayFxCanvas.width, overlayFxCanvas.height, clip?.fx || 'none', state.currentTime, clip, trFlash);
+          return;
+        }
+        _oldRenderOvFx(clip, lt, dur, trFlash);
+        const W = viewportBox.clientWidth || 300, nodes = Array.from(overlayLayerDom.children);
+        const vOv = state.overlays.filter(o => state.currentTime >= o.start && state.currentTime <= o.start + o.duration);
+        const vSt = state.stickers.filter(s => state.currentTime >= s.start && state.currentTime <= s.start + s.duration);
+        const vTx = state.texts.filter(t => state.currentTime >= t.start && state.currentTime <= t.start + t.duration);
+        nodes.forEach((node, idx) => {
+          if (idx < vOv.length) {
+            const ov = vOv[idx], med = mediaPool.get(ov.mediaId), sEl = med?.type === 'video' ? med.videoEl : med?.imgEl;
+            const kf = evalKeyframes(ov, state.currentTime - ov.start), bw = Math.round(W * Math.max(0.12, kf.scale));
+            node.style.width = bw + 'px'; node.style.height = Math.round(bw * ((sEl?.videoHeight || sEl?.naturalHeight || 3) / (sEl?.videoWidth || sEl?.naturalWidth || 4))) + 'px';
+            if (state.selected?.track === 'overlay' && state.selected?.id === ov.id) addBoxHandles(node, 'overlay', ov);
+          } else if (idx < vOv.length + vSt.length) {
+            const st = vSt[idx - vOv.length];
+            if (state.selected?.track === 'sticker' && state.selected?.id === st.id) addBoxHandles(node, 'sticker', st);
+          } else {
+            const tx = vTx[idx - vOv.length - vSt.length];
+            if (tx && state.selected?.track === 'text' && state.selected?.id === tx.id) addBoxHandles(node, 'text', tx);
+          }
+        });
+      };
+
+      (() => {
+        const ptrs = new Map(), svEl = $('snapV'), shEl = $('snapH');
+        let sx = 0, sy = 0, ox = 50, oy = 50, iDist = 1, iAng = 0, iZm = 1, iRot = 0, actClip = null, moved = false;
+        viewportBox.addEventListener('pointerdown', e => {
+          if (e.target.closest('.ov-item,.ov-pip-hit,.ie-hdl,.ie-mbox,.chroma-ball,.empty-stage-cta')) return;
+          const sched = getClipSchedule(), hit = sched.find(x => state.currentTime >= x.start && state.currentTime < x.end) || sched[0];
+          if (!hit) return;
+          actClip = hit.clip; viewportBox.setPointerCapture(e.pointerId); _stageDrag = true;
+          if (!state.selected || state.selected.track !== 'clip' || state.selected.id !== actClip.id) {
+            state.selected = {track: 'clip', id: actClip.id}; renderTimeline(); renderToolbar(); updateKfButtonState();
+          }
+          ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+          if (ptrs.size === 1) { sx = e.clientX; sy = e.clientY; ox = actClip.x ?? 50; oy = actClip.y ?? 50; moved = false; }
+          else if (ptrs.size === 2) {
+            const [p1, p2] = Array.from(ptrs.values());
+            iDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1; iAng = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            iZm = actClip.zoom ?? 1; iRot = actClip.rotate ?? 0;
+          }
+        });
+        viewportBox.addEventListener('pointermove', e => {
+          if (!actClip || !ptrs.has(e.pointerId)) return;
+          ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+          const r = viewportBox.getBoundingClientRect();
+          if (ptrs.size === 1) {
+            if (Math.hypot(e.clientX - sx, e.clientY - sy) > 3) moved = true;
+            let nx = Math.max(-50, Math.min(150, ox + ((e.clientX - sx) / r.width) * 100));
+            let ny = Math.max(-50, Math.min(150, oy + ((e.clientY - sy) / r.height) * 100));
+            const sv = Math.abs(nx - 50) < 2.2, sh = Math.abs(ny - 50) < 2.2;
+            if (sv) nx = 50; if (sh) ny = 50;
+            if (svEl) svEl.classList.toggle('show', sv); if (shEl) shEl.classList.toggle('show', sh);
+            actClip.x = nx; actClip.y = ny;
+          } else if (ptrs.size === 2) {
+            moved = true;
+            const [p1, p2] = Array.from(ptrs.values());
+            actClip.zoom = Math.max(0.2, Math.min(3.5, iZm * (Math.hypot(p2.x - p1.x, p2.y - p1.y) / iDist)));
+            actClip.rotate = Math.round(iRot + ((Math.atan2(p2.y - p1.y, p2.x - p1.x) - iAng) * 180) / Math.PI);
+          }
+          syncKf('clip', actClip); runSyncSafe(false);
+        });
+        const fin = e => {
+          ptrs.delete(e.pointerId);
+          if (svEl) svEl.classList.remove('show'); if (shEl) shEl.classList.remove('show');
+          if (!ptrs.size && actClip) { _stageDrag = false; if (moved) pushUndo(); actClip = null; syncMonitor(false); }
+        };
+        viewportBox.addEventListener('pointerup', fin); viewportBox.addEventListener('pointercancel', fin);
+      })();
+
+      makeBlock = function(track, obj, leftPx, widthPx, label, cls, durSec, clipIndex = -1) {
+        const blk = document.createElement('div');
+        const isSel = state.selected?.track === track && state.selected?.id === obj.id;
+        const isStretch = state.dragMode === 'stretch' && (track === 'clip' || track === 'overlay');
+        blk.className = `tl-block ${cls}` + (isSel ? ' selected' : '');
+        blk.style.left = leftPx + 'px'; blk.style.width = Math.max(28, widthPx) + 'px';
+        const kfHtml = (obj.keyframes || []).map(k => `<span class="kf-diamond" style="left:${Math.max(4, Math.min(96, (k.t / Math.max(.1, durSec)) * 100))}%"></span>`).join('');
+        blk.innerHTML = `<div class="trim-handle left ${isStretch?'stretch-mode':''}" data-side="left"></div><span class="blk-lbl">${label}</span>${kfHtml}<div class="trim-handle right ${isStretch?'stretch-mode':''}" data-side="right"></div>`;
+
+        let sx = 0, oSt = 0, moved = false, dragOn = false, lTimer = null;
+        blk.addEventListener('pointerdown', e => {
+          if (e.target.classList.contains('trim-handle')) return;
+          e.stopPropagation(); sx = e.clientX; oSt = obj.start || 0; moved = false;
+          const alreadySel = state.selected?.track === track && state.selected?.id === obj.id;
+          dragOn = (track !== 'clip' && alreadySel);
+          if (dragOn) { e.preventDefault(); blk.setPointerCapture(e.pointerId); blk.classList.add('ie-drag'); }
+          else {
+            lTimer = setTimeout(() => {
+              dragOn = true; try { blk.setPointerCapture(e.pointerId); } catch (_) {}
+              blk.classList.add('ie-drag');
+              showToast(track === 'clip' ? 'Drag left/right to reorder' : 'Drag layer freely');
+            }, track === 'clip' ? 320 : 170);
+          }
+          const onMv = mv => {
+            const dx = mv.clientX - sx;
+            if (!dragOn && Math.abs(dx) > 8) { clearTimeout(lTimer); return; }
+            if (!dragOn) return;
+            mv.preventDefault();
+            if (Math.abs(dx) > 3) moved = true;
+            if (track !== 'clip') {
+              let ns = Math.max(0, Math.min(MAX_TIMELINE_SEC - 0.3, oSt + dx / state.pxPerSec));
+              if (Math.abs(ns - state.currentTime) < 0.12) ns = state.currentTime;
+              obj.start = Number(ns.toFixed(2));
+              blk.style.left = (getPadPx() + obj.start * state.pxPerSec) + 'px';
+              syncMonitor(false);
+            } else if (Math.abs(dx) > 40) {
+              const tIdx = clipIndex + (dx > 0 ? 1 : -1);
+              if (tIdx >= 0 && tIdx < state.clips.length) {
+                [state.clips[clipIndex], state.clips[tIdx]] = [state.clips[tIdx], state.clips[clipIndex]];
+                clipIndex = tIdx; sx = mv.clientX; renderTimeline(); syncMonitor(true);
+              }
+            }
+          };
+          const onUp = () => {
+            clearTimeout(lTimer); blk.classList.remove('ie-drag');
+            window.removeEventListener('pointermove', onMv); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+            if (moved) { pushUndo(); renderTimeline(); syncMonitor(false); } else selectItem(track, obj.id);
+          };
+          window.addEventListener('pointermove', onMv, {passive: false});
+          window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+        });
+
+        blk.querySelectorAll('.trim-handle').forEach(h => {
+          h.addEventListener('pointerdown', e => {
+            e.stopPropagation(); e.preventDefault(); h.setPointerCapture(e.pointerId);
+            const side = h.dataset.side, hsx = e.clientX, oSS = obj.sourceStart || 0, oSE = obj.sourceEnd || 4, oS = obj.start || 0, oD = durSec || obj.duration || 3, oSp = obj.speed || 1;
+            const media = obj.mediaId ? mediaPool.get(obj.mediaId) : null;
+            const onMv = mv => {
+              const dt = (mv.clientX - hsx) / state.pxPerSec;
+              if (state.dragMode === 'stretch' && (track === 'clip' || track === 'overlay')) {
+                const nd = Math.max(.3, oD + (side === 'right' ? dt : -dt));
+                obj.speed = Number(Math.max(.25, Math.min(4, Math.max(.2, oSE - oSS) / nd)).toFixed(2));
+                obj.speedCurve = null; if (track === 'overlay') obj.duration = nd;
+              } else if (track === 'clip') {
+                if (side === 'left') obj.sourceStart = Math.max(0, Math.min(oSE - .3, oSS + dt * oSp));
+                else obj.sourceEnd = Math.max(oSS + .3, Math.min(obj.type === 'video' && media ? media.duration : 120, oSE + dt * oSp));
+              } else {
+                if (side === 'left') { const sh = Math.min(oD - .3, Math.max(-oS, dt)); obj.start = oS + sh; obj.duration = oD - sh; if (track === 'audio' || track === 'overlay') obj.sourceStart = Math.max(0, oSS + sh); }
+                else obj.duration = Math.max(.3, Math.min(MAX_TIMELINE_SEC, oD + dt));
+              }
+              renderTimeline(); syncMonitor(true);
+            };
+            const onUp = () => { h.removeEventListener('pointermove', onMv); h.removeEventListener('pointerup', onUp); h.removeEventListener('pointercancel', onUp); pushUndo(); };
+            h.addEventListener('pointermove', onMv); h.addEventListener('pointerup', onUp); h.addEventListener('pointercancel', onUp);
+          });
+        });
+        return blk;
+      };
+
+      try { renderTimeline(); syncMonitor(false); } catch (_) {}
+    })();
+  };
     if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',startApp,{once:true});}else{startApp();}
   })();
   </script>
