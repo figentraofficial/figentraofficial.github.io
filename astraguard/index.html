@@ -3,20 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#141519" />
-  <title>Varnovya: AstraGuard v2 — 15-World 3D Multiverse Runner</title>
+  <meta name="theme-color" content="#0F1218" />
+  <title>Varnovya: AstraGuard v3 — 15-World 3D Multiverse Runner</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon-192.png" type="image/png" />
+  <link rel="icon" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-512.png" />
   <style>
     :root {
-      --bg: #141519;
-      --panel: rgba(20, 21, 25, 0.88);
-      --indigo: #1E2A3B;
-      --gold: #D4A84B;
-      --crimson: #A81824;
-      --text: #F4F5F7;
-      --muted: #A9B1BD;
+      --bg: #0F1218;
+      --panel: rgba(16, 20, 29, 0.86);
+      --card: rgba(27, 36, 52, 0.8);
+      --gold: #F0B941;
+      --crimson: #C81D2B;
+      --cyan: #38BDF8;
+      --text: #F6F7F9;
+      --muted: #A9B4C4;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -28,136 +29,206 @@
       position: fixed; inset: 0; width: 100%; height: 100%; display: block;
       touch-action: none;
     }
+
     /* HUD */
     #hud {
       position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-      padding: 10px 12px; display: none; justify-content: space-between; align-items: flex-start;
-      pointer-events: none;
+      padding: 10px 10px 0; display: none; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; gap: 6px;
     }
     .hud-box {
-      background: rgba(20, 21, 25, 0.72); border: 1px solid rgba(212, 168, 75, 0.35);
-      border-radius: 12px; padding: 6px 11px; backdrop-filter: blur(6px);
+      background: rgba(15, 18, 24, 0.78); border: 1px solid rgba(240, 185, 65, 0.42);
+      border-radius: 12px; padding: 6px 10px; backdrop-filter: blur(6px);
     }
-    .hud-score { font-size: 20px; font-weight: 800; color: var(--gold); letter-spacing: 0.5px; }
-    .hud-sub { font-size: 11px; color: var(--muted); }
-    .hud-actions { display: flex; gap: 6px; pointer-events: auto; }
+    .hud-score { font-size: 20px; font-weight: 900; color: var(--gold); line-height: 1.1; }
+    .hud-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .hud-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
     .icon-btn {
-      background: rgba(20, 21, 25, 0.82); color: var(--text);
-      border: 1px solid rgba(212, 168, 75, 0.45); border-radius: 10px;
-      padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+      background: rgba(15, 18, 24, 0.86); color: var(--text);
+      border: 1px solid rgba(240, 185, 65, 0.45); border-radius: 10px;
+      padding: 7px 9px; font-size: 11px; font-weight: 800; cursor: pointer;
     }
-    .icon-btn.active { background: var(--crimson); border-color: #ff6b6b; }
+    .icon-btn.active { background: var(--crimson); border-color: #ff7b7b; }
+    .icon-btn.gold-on { background: rgba(240, 185, 65, 0.22); color: #FFE394; border-color: var(--gold); }
 
-    /* Bottom Play Controls */
+    /* Active Divine Pickup Buff Strip */
+    #buffStrip {
+      position: fixed; top: 66px; left: 10px; z-index: 10;
+      display: none; flex-wrap: wrap; gap: 5px; pointer-events: none;
+    }
+    .buff-chip {
+      background: rgba(15, 18, 24, 0.85); border: 1px solid var(--gold);
+      color: #FFE394; border-radius: 999px; padding: 3px 9px;
+      font-size: 11px; font-weight: 800;
+    }
+
+    /* Alert Toast */
+    #alertBanner {
+      position: fixed; top: 96px; left: 50%; transform: translateX(-50%);
+      z-index: 15; padding: 8px 15px; border-radius: 999px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.35px;
+      display: none; text-align: center; max-width: 92vw;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+    }
+    #alertBanner.danger { background: var(--crimson); color: #fff; border: 1px solid #ff8c8c; }
+    #alertBanner.gold { background: var(--gold); color: #12151C; }
+
+    /* Bottom Gameplay Controls */
     #playControls {
-      position: fixed; bottom: 14px; left: 12px; right: 12px; z-index: 10;
+      position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 10;
       display: none; justify-content: space-between; align-items: center; pointer-events: none;
     }
     .action-pill {
       pointer-events: auto; border: none; border-radius: 999px;
-      padding: 11px 16px; font-weight: 800; font-size: 13px; cursor: pointer;
-      color: #141519; background: linear-gradient(135deg, #F3D078, var(--gold));
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      padding: 13px 18px; font-weight: 900; font-size: 13px; cursor: pointer;
+      color: #101319; background: linear-gradient(135deg, #FFE28A, var(--gold));
+      box-shadow: 0 6px 20px rgba(240, 185, 65, 0.42);
+      transition: transform 0.08s ease;
     }
+    .action-pill:active { transform: scale(0.93); }
     .action-pill.secondary {
-      background: rgba(30, 42, 59, 0.9); color: var(--text);
-      border: 1px solid rgba(212, 168, 75, 0.45);
+      padding: 11px 14px; font-size: 12px;
+      background: rgba(24, 34, 50, 0.9); color: var(--text);
+      border: 1px solid rgba(240, 185, 65, 0.45); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
     }
-    .action-pill:disabled { opacity: 0.45; }
+    .action-pill:disabled { opacity: 0.42; }
 
-    /* Alert Toast */
-    #alertBanner {
-      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
-      z-index: 15; padding: 8px 16px; border-radius: 999px;
-      font-size: 13px; font-weight: 800; letter-spacing: 0.4px;
-      display: none; text-align: center; max-width: 92vw;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
-    }
-    #alertBanner.danger { background: var(--crimson); color: #fff; border: 1px solid #ff7b7b; }
-    #alertBanner.gold { background: var(--gold); color: #141519; }
-
-    /* Fullscreen Overlays (Menu & Game Over) */
+    /* Overlays (semi-transparent so live 3D hero & world show behind!) */
     .overlay {
       position: fixed; inset: 0; z-index: 20;
-      background: radial-gradient(circle at top, rgba(30,42,59,0.88), rgba(20,21,25,0.96));
+      background: linear-gradient(180deg, rgba(12, 15, 22, 0.78) 0%, rgba(12, 15, 22, 0.9) 100%);
       display: flex; flex-direction: column; align-items: center;
-      overflow-y: auto; padding: 14px 14px 28px;
+      overflow-y: auto; padding: 12px 12px 28px;
     }
     .hidden { display: none !important; }
 
     .brand-header {
-      display: flex; align-items: center; gap: 12px; width: 100%; max-width: 480px;
-      background: var(--panel); border: 1px solid rgba(212,168,75,0.35);
-      border-radius: 16px; padding: 10px 12px; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 11px; width: 100%; max-width: 500px;
+      background: var(--panel); border: 1px solid rgba(240, 185, 65, 0.42);
+      border-radius: 16px; padding: 10px 12px; margin-bottom: 10px;
     }
     .brand-logo {
-      width: 64px; height: 64px; border-radius: 12px; object-fit: cover;
-      border: 2px solid var(--gold); flex-shrink: 0;
+      width: 62px; height: 62px; border-radius: 14px; object-fit: cover; object-position: center;
+      border: 2px solid var(--gold); flex-shrink: 0; background: #141821;
     }
-    .brand-title { font-size: 20px; font-weight: 900; color: var(--gold); margin: 0; }
-    .brand-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+    .brand-meta { flex: 1; min-width: 0; }
+    .brand-title { font-size: 18px; font-weight: 900; color: var(--gold); margin: 0; }
+    .brand-sub { font-size: 11px; color: var(--muted); margin: 2px 0 0; }
+
+    .install-btn {
+      border: none; border-radius: 10px; padding: 8px 11px;
+      background: linear-gradient(135deg, #38BDF8, #0284C7); color: #fff;
+      font-size: 11px; font-weight: 900; cursor: pointer; flex-shrink: 0;
+      box-shadow: 0 3px 12px rgba(2, 132, 199, 0.45);
+    }
 
     .challenge-strip {
-      width: 100%; max-width: 480px; background: var(--crimson); color: #fff;
-      border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 700;
+      width: 100%; max-width: 500px; background: var(--crimson); color: #fff;
+      border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 800;
       margin-bottom: 10px; text-align: center;
     }
 
-    .section-label {
-      width: 100%; max-width: 480px; font-size: 12px; font-weight: 700;
-      color: var(--gold); text-transform: uppercase; letter-spacing: 0.7px;
-      margin: 6px 0;
+    .section-row {
+      width: 100%; max-width: 500px; display: flex; justify-content: space-between;
+      align-items: center; margin: 6px 0;
     }
+    .section-label {
+      font-size: 11px; font-weight: 800; color: var(--gold);
+      text-transform: uppercase; letter-spacing: 0.7px;
+    }
+    .mini-toggle {
+      background: var(--card); color: var(--text); border: 1px solid rgba(240, 185, 65, 0.4);
+      border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .mini-toggle.on { background: rgba(240, 185, 65, 0.25); color: #FFE394; border-color: var(--gold); }
 
+    /* 8 Free Hero Cards */
     .hero-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-      width: 100%; max-width: 480px; margin-bottom: 12px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
+      width: 100%; max-width: 500px; margin-bottom: 8px;
     }
     .hero-card {
-      background: rgba(30, 42, 59, 0.72); border: 2px solid transparent;
+      background: var(--card); border: 2px solid transparent;
       border-radius: 12px; padding: 5px; text-align: center; cursor: pointer;
     }
-    .hero-card.selected { border-color: var(--gold); background: rgba(212, 168, 75, 0.16); }
+    .hero-card.selected { border-color: var(--gold); background: rgba(240, 185, 65, 0.18); }
     .hero-card img {
       width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block;
     }
-    .hero-card span { display: block; font-size: 10px; font-weight: 700; margin-top: 4px; color: var(--text); }
+    .hero-card span { display: block; font-size: 10px; font-weight: 800; margin-top: 4px; color: var(--text); }
+
+    .power-preview {
+      width: 100%; max-width: 500px; background: rgba(240, 185, 65, 0.12);
+      border: 1px solid rgba(240, 185, 65, 0.35); border-radius: 11px;
+      padding: 7px 11px; font-size: 11px; color: #FFE8A3; margin-bottom: 10px;
+    }
+
+    /* 15-World Manual Location Picker Strip */
+    .world-strip {
+      width: 100%; max-width: 500px; display: flex; gap: 7px;
+      overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
+      scrollbar-width: thin;
+    }
+    .world-chip {
+      flex: 0 0 auto; min-width: 116px; background: var(--card);
+      border: 1.5px solid rgba(255, 255, 255, 0.12); border-radius: 12px;
+      padding: 7px 9px; text-align: left; cursor: pointer;
+    }
+    .world-chip.selected {
+      border-color: var(--gold); background: rgba(240, 185, 65, 0.2);
+    }
+    .world-chip .w-title { font-size: 11px; font-weight: 900; color: var(--text); }
+    .world-chip .w-tag { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
 
     .btn-primary {
-      width: 100%; max-width: 480px; padding: 14px; border: none; border-radius: 14px;
-      background: linear-gradient(135deg, #F3D078, var(--gold)); color: #141519;
-      font-size: 16px; font-weight: 900; letter-spacing: 0.6px; cursor: pointer;
-      margin-bottom: 10px; box-shadow: 0 6px 20px rgba(212,168,75,0.28);
+      width: 100%; max-width: 500px; padding: 14px; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #FFE28A, var(--gold)); color: #12151C;
+      font-size: 15px; font-weight: 900; letter-spacing: 0.5px; cursor: pointer;
+      margin-bottom: 10px; box-shadow: 0 6px 22px rgba(240, 185, 65, 0.32);
     }
+
     .mode-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
-      width: 100%; max-width: 480px; margin-bottom: 12px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
+      width: 100%; max-width: 500px; margin-bottom: 12px;
     }
     .mode-btn {
-      background: rgba(30, 42, 59, 0.78); color: var(--text);
-      border: 1px solid rgba(212,168,75,0.3); border-radius: 11px;
-      padding: 9px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+      background: var(--card); color: var(--text);
+      border: 1px solid rgba(240, 185, 65, 0.28); border-radius: 11px;
+      padding: 9px 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
-    .mode-btn.on { border-color: var(--gold); background: rgba(212,168,75,0.2); color: #FFE394; }
+    .mode-btn.on { border-color: var(--gold); background: rgba(240, 185, 65, 0.22); color: #FFE394; }
 
     .footer-links {
-      display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
-      margin-top: 4px; font-size: 12px;
+      display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+      margin-top: 2px; font-size: 11.5px;
     }
     .footer-links a {
-      color: var(--muted); text-decoration: none; border: 1px solid rgba(255,255,255,0.14);
+      color: var(--muted); text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 6px 10px; border-radius: 999px;
     }
 
+    /* Game Over Stats */
     .stat-card {
-      width: 100%; max-width: 440px; background: var(--panel);
-      border: 1px solid rgba(212,168,75,0.4); border-radius: 16px;
-      padding: 16px; text-align: center; margin: 12px 0;
+      width: 100%; max-width: 460px; background: var(--panel);
+      border: 1px solid rgba(240, 185, 65, 0.42); border-radius: 16px;
+      padding: 15px; text-align: center; margin: 10px 0;
     }
-    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-    .stat-item { background: rgba(30,42,59,0.7); border-radius: 10px; padding: 8px 4px; }
-    .stat-val { font-size: 18px; font-weight: 900; color: var(--gold); }
-    .stat-lbl { font-size: 10px; color: var(--muted); }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; }
+    .stat-item { background: var(--card); border-radius: 10px; padding: 8px 4px; }
+    .stat-val { font-size: 16px; font-weight: 900; color: var(--gold); }
+    .stat-lbl { font-size: 9.5px; color: var(--muted); }
+
+    /* Install Helper Modal */
+    #installModal {
+      position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.75);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      width: 100%; max-width: 380px; background: #141923;
+      border: 1px solid var(--gold); border-radius: 16px; padding: 16px; text-align: left;
+    }
+    .modal-box h3 { margin: 0 0 8px; color: var(--gold); font-size: 16px; }
+    .modal-box p { margin: 6px 0; font-size: 12.5px; color: var(--text); line-height: 1.45; }
   </style>
 </head>
 <body>
@@ -170,44 +241,62 @@
       <div class="hud-sub" id="hudWorld">1. Indian Village · 0m</div>
     </div>
     <div class="hud-actions">
+      <button class="icon-btn gold-on" id="btnNextWorld" title="Switch Location">🌍 NEXT</button>
+      <button class="icon-btn" id="btnHudAuto" title="Auto Switch Worlds">🔁 AUTO</button>
       <button class="icon-btn" id="btnReel" title="9:16 Auto-Reel Recorder">🎥 REC</button>
       <button class="icon-btn" id="btnMute" title="Mute / Unmute">🔊</button>
     </div>
   </div>
 
-  <!-- Live Alert / Telegraph Banner -->
+  <!-- Active Divine Pickups Strip -->
+  <div id="buffStrip"></div>
+
+  <!-- Live Telegraph & Pickup Banner -->
   <div id="alertBanner"></div>
 
   <!-- Bottom Gameplay Pills -->
   <div id="playControls">
     <button class="action-pill secondary" id="btnRewind">⏪ 5s REWIND</button>
-    <button class="action-pill" id="btnPower">⚡ HERO POWER</button>
+    <button class="action-pill" id="btnAttack">🛡️ ASTRA SHIELD BLAST</button>
   </div>
 
   <!-- Main Menu Overlay -->
   <div id="menuOverlay" class="overlay">
     <div class="brand-header">
       <img src="./icon-192.png" alt="Varnovya AstraGuard" class="brand-logo" onerror="this.onerror=null;this.src='./icon-512.png';" />
-      <div>
+      <div class="brand-meta">
         <h1 class="brand-title">VARNOVYA: ASTRAGUARD</h1>
-        <p class="brand-sub">v2 · 15 Worlds · 8 Free Heroes · Active Villains</p>
+        <p class="brand-sub">v3 Pro · Endless 15 Worlds · Real Unlimited Powers</p>
       </div>
+      <button id="btnInstallApp" class="install-btn">⬇️ INSTALL</button>
     </div>
 
     <div id="challengeStrip" class="challenge-strip hidden"></div>
 
-    <div class="section-label">Choose Your Hero (All 8 Free)</div>
+    <div class="section-row">
+      <span class="section-label">1. Choose Hero (All 8 Free)</span>
+      <span style="font-size:10.5px;color:var(--muted);">∞ Unlimited Power</span>
+    </div>
     <div id="heroGrid" class="hero-grid"></div>
+    <div id="powerPreview" class="power-preview"></div>
 
-    <button id="btnPlay" class="btn-primary">▶ PLAY 15-WORLD MULTIVERSE</button>
+    <div class="section-row">
+      <span class="section-label">2. Choose Starting Location (15 Worlds)</span>
+      <button id="btnMenuAuto" class="mini-toggle on">🔁 Auto-Switch: ON</button>
+    </div>
+    <div id="worldStrip" class="world-strip"></div>
 
-    <div class="section-label">v2 Pro, Viral &amp; Hatke Modes</div>
+    <button id="btnPlay" class="btn-primary">▶ PLAY ENDLESS MULTIVERSE</button>
+
+    <div class="section-row">
+      <span class="section-label">3. Pro, Viral &amp; Hatke Modes</span>
+    </div>
     <div class="mode-grid">
       <button id="btnDaily" class="mode-btn">🌍 Daily Global Track</button>
       <button id="btnMp3" class="mode-btn">🎵 My MP3 Beat-Sync</button>
-      <button id="btnMidnight" class="mode-btn">🌙 Midnight Mode</button>
+      <button id="btnMidnight" class="mode-btn">🌙 Midnight Mode (1.5x)</button>
       <button id="btnPermadeath" class="mode-btn">💀 Permadeath Scars</button>
-      <button id="btnBattery" class="mode-btn">🔋 Battery Red-Alert</button>
+      <button id="btnBattery" class="mode-btn">🔋 Battery Alert (2x)</button>
       <button id="btnMic" class="mode-btn">🎙️ Mic Shout-Jump</button>
     </div>
     <input type="file" id="mp3Input" accept="audio/*" class="hidden" />
@@ -223,19 +312,20 @@
   <div id="gameOverOverlay" class="overlay hidden">
     <div class="brand-header">
       <img src="./icon-192.png" alt="Varnovya AstraGuard" class="brand-logo" onerror="this.onerror=null;this.src='./icon-512.png';" />
-      <div>
+      <div class="brand-meta">
         <h2 class="brand-title" style="color:#ff6b6b;">RUN ENDED</h2>
-        <p class="brand-sub" id="goSubtitle">World: Indian Village</p>
+        <p class="brand-sub" id="goSubtitle">Commander Veer · Indian Village</p>
       </div>
     </div>
 
     <div class="stat-card">
-      <div style="font-size:12px;color:var(--muted);">FINAL SCORE</div>
-      <div id="goScore" style="font-size:36px;font-weight:900;color:var(--gold);">0</div>
+      <div style="font-size:11px;color:var(--muted);">FINAL SCORE</div>
+      <div id="goScore" style="font-size:34px;font-weight:900;color:var(--gold);">0</div>
       <div class="stat-grid">
         <div class="stat-item"><div class="stat-val" id="goBest">0</div><div class="stat-lbl">BEST</div></div>
-        <div class="stat-item"><div class="stat-val" id="goDist">0m</div><div class="stat-lbl">DISTANCE</div></div>
-        <div class="stat-item"><div class="stat-val" id="goWorlds">0</div><div class="stat-lbl">WORLDS</div></div>
+        <div class="stat-item"><div class="stat-val" id="goDist">0m</div><div class="stat-lbl">DIST</div></div>
+        <div class="stat-item"><div class="stat-val" id="goKills">0</div><div class="stat-lbl">ALIENS KO</div></div>
+        <div class="stat-item"><div class="stat-val" id="goGold">0</div><div class="stat-lbl">SONA</div></div>
       </div>
     </div>
 
@@ -249,10 +339,21 @@
       <button id="btnShareDaily" class="mode-btn">📋 Emoji Scorecard</button>
     </div>
 
-    <button id="btnBackMenu" class="mode-btn" style="width:100%;max-width:480px;">🏠 Change Hero / Modes</button>
+    <button id="btnBackMenu" class="mode-btn" style="width:100%;max-width:500px;">🏠 Change Hero / Location</button>
   </div>
 
-  <!-- Three.js CDN + AstraGuard v2 Scripts -->
+  <!-- Install Guide Fallback Modal -->
+  <div id="installModal">
+    <div class="modal-box">
+      <h3>⬇️ Install AstraGuard App</h3>
+      <p>1. Chrome ke upar right mein <b>⋮ (3 dots)</b> par tap karo.</p>
+      <p>2. <b>"Add to Home screen"</b> → <b>"Install"</b> (ya <b>"Create shortcut"</b>) dabao.</p>
+      <p style="color:var(--muted);font-size:11px;">Game seedha app icon ki tarah Home screen par save ho jayega!</p>
+      <button id="btnCloseModal" class="btn-primary" style="margin:10px 0 0;padding:10px;">OK, SAMJHA</button>
+    </div>
+  </div>
+
+  <!-- Three.js + AstraGuard v3 Scripts -->
   <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
   <script src="./game-data.js"></script>
   <script src="./sound-engine.js"></script>
@@ -266,21 +367,41 @@
 
       const canvas = document.getElementById('gameCanvas');
       const hud = document.getElementById('hud');
+      const buffStrip = document.getElementById('buffStrip');
       const playControls = document.getElementById('playControls');
       const menuOverlay = document.getElementById('menuOverlay');
       const gameOverOverlay = document.getElementById('gameOverOverlay');
       const alertBanner = document.getElementById('alertBanner');
       const heroGrid = document.getElementById('heroGrid');
+      const worldStrip = document.getElementById('worldStrip');
+      const powerPreview = document.getElementById('powerPreview');
+      const btnAttack = document.getElementById('btnAttack');
 
       let alertTimer = null;
       let lastRunResult = null;
+      let deferredInstallPrompt = null;
 
       function showAlert(msg, type) {
         alertBanner.textContent = msg;
         alertBanner.className = type === 'danger' ? 'danger' : 'gold';
         alertBanner.style.display = 'block';
         clearTimeout(alertTimer);
-        alertTimer = setTimeout(() => { alertBanner.style.display = 'none'; }, 1900);
+        alertTimer = setTimeout(() => { alertBanner.style.display = 'none'; }, 1950);
+      }
+
+      function updateHeroPowerUI(heroData) {
+        powerPreview.innerHTML = '<b>' + heroData.powerIcon + ' ' + heroData.powerName + ' (Unlimited):</b> ' + heroData.powerDesc;
+        btnAttack.textContent = heroData.powerIcon + ' ' + heroData.powerName.toUpperCase();
+      }
+
+      function syncAutoSwitchButtons() {
+        const isOn = AstraV2.autoSwitchWorlds;
+        const btnMenu = document.getElementById('btnMenuAuto');
+        const btnHud = document.getElementById('btnHudAuto');
+        btnMenu.classList.toggle('on', isOn);
+        btnMenu.textContent = isOn ? '🔁 Auto-Switch: ON' : '🔒 Stay in World';
+        btnHud.classList.toggle('gold-on', isOn);
+        btnHud.textContent = isOn ? '🔁 AUTO:ON' : '🔒 FIXED';
       }
 
       const engine = new AstraGameEngine(canvas, {
@@ -289,42 +410,53 @@
             menuOverlay.classList.add('hidden');
             gameOverOverlay.classList.add('hidden');
             hud.style.display = 'flex';
+            buffStrip.style.display = 'flex';
             playControls.style.display = 'flex';
           }
         },
         onWorldChange(world, split) {
           const splitStr = split ? ' · ' + split.deltaText : '';
-          showAlert('🌀 WORLD ' + world.index + ': ' + world.name.toUpperCase() + splitStr, 'gold');
+          showAlert(world.icon + ' WORLD ' + world.index + ': ' + world.name.toUpperCase() + splitStr, 'gold');
         },
         onAlert: showAlert,
         onRewind() {
           gameOverOverlay.classList.add('hidden');
           hud.style.display = 'flex';
+          buffStrip.style.display = 'flex';
           playControls.style.display = 'flex';
         },
         onHudUpdate(h) {
           document.getElementById('hudScore').textContent = h.score;
-          document.getElementById('hudWorld').textContent = h.world.index + '. ' + h.world.name + ' · ' + h.distance + 'm · 🪙' + h.coins;
-          const btnP = document.getElementById('btnPower');
-          btnP.disabled = h.powerCooldown > 0 && !h.powerActive;
-          btnP.textContent = h.powerActive ? '🔥 ACTIVE!' : (h.powerCooldown > 0 ? '⏳ ' + h.powerCooldown + 's' : '⚡ HERO POWER');
+          document.getElementById('hudWorld').textContent = h.world.icon + ' ' + h.world.name + ' · ' + h.distance + 'm · 🪙' + h.coins + ' · 👽' + h.kills;
           document.getElementById('btnRewind').disabled = !h.canRewind;
+
+          // Active Divine Pickups Chips
+          let html = '';
+          Object.keys(h.buffs).forEach((k) => {
+            if (h.buffs[k] > 0) {
+              const info = ASTRA_DATA.UNIQUE_PICKUPS[k];
+              html += '<span class="buff-chip">' + info.icon + ' ' + Math.ceil(h.buffs[k]) + 's</span>';
+            }
+          });
+          buffStrip.innerHTML = html;
         },
         onGameOver(res) {
           lastRunResult = res;
           hud.style.display = 'none';
+          buffStrip.style.display = 'none';
           playControls.style.display = 'none';
           gameOverOverlay.classList.remove('hidden');
           document.getElementById('goSubtitle').textContent = res.heroName + ' · ' + res.worldName;
           document.getElementById('goScore').textContent = res.score;
           document.getElementById('goBest').textContent = res.bestScore;
           document.getElementById('goDist').textContent = res.distance + 'm';
-          document.getElementById('goWorlds').textContent = res.worldsCleared;
+          document.getElementById('goKills').textContent = res.kills;
+          document.getElementById('goGold').textContent = res.coins;
           document.getElementById('btnGoRewind').classList.toggle('hidden', !res.canRewind);
         }
       });
 
-      // Render 8 Free Hero Cards
+      // Render 8 Free Heroes
       ASTRA_DATA.HEROES.forEach((h) => {
         const card = document.createElement('div');
         card.className = 'hero-card' + (h.id === engine.selectedHeroId ? ' selected' : '');
@@ -337,12 +469,39 @@
         card.onclick = () => {
           document.querySelectorAll('.hero-card').forEach((c) => c.classList.remove('selected'));
           card.classList.add('selected');
-          engine.setHero(h.id);
+          const sel = engine.setHero(h.id);
+          updateHeroPowerUI(sel);
         };
         heroGrid.appendChild(card);
       });
+      updateHeroPowerUI(ASTRA_DATA.getHero(engine.selectedHeroId));
 
-      // Show Incoming Viral Challenge Banner if opened via link
+      // Render 15 Living Locations Picker
+      ASTRA_DATA.WORLDS.forEach((w, idx) => {
+        const chip = document.createElement('div');
+        chip.className = 'world-chip' + (idx === AstraV2.selectedWorldIndex ? ' selected' : '');
+        chip.innerHTML = '<div class="w-title">' + w.icon + ' ' + w.index + '. ' + w.name + '</div><div class="w-tag">' + w.hindiTag + '</div>';
+        chip.onclick = () => {
+          document.querySelectorAll('.world-chip').forEach((c) => c.classList.remove('selected'));
+          chip.classList.add('selected');
+          engine.previewWorld(idx);
+        };
+        worldStrip.appendChild(chip);
+      });
+
+      syncAutoSwitchButtons();
+      document.getElementById('btnMenuAuto').onclick = () => {
+        AstraV2.toggleAutoSwitchWorlds();
+        syncAutoSwitchButtons();
+      };
+      document.getElementById('btnHudAuto').onclick = () => {
+        const on = AstraV2.toggleAutoSwitchWorlds();
+        syncAutoSwitchButtons();
+        showAlert(on ? '🔁 AUTO WORLD SWITCH: ON' : '🔒 STAYING IN CURRENT WORLD', 'gold');
+      };
+      document.getElementById('btnNextWorld').onclick = () => engine.switchWorldManual(1);
+
+      // Incoming Viral Challenge Banner
       const bannerTxt = AstraV2.getIncomingChallengeBanner();
       if (bannerTxt) {
         const strip = document.getElementById('challengeStrip');
@@ -350,7 +509,7 @@
         strip.classList.remove('hidden');
       }
 
-      // Main Play & Mode Buttons
+      // Main Play & Gameplay Buttons
       document.getElementById('btnPlay').onclick = () => engine.startGame(AstraV2.mode === 'standard' ? 'standard' : AstraV2.mode);
       document.getElementById('btnDaily').onclick = () => engine.startGame('daily');
       document.getElementById('btnRestart').onclick = () => engine.startGame(AstraV2.mode);
@@ -359,16 +518,46 @@
         menuOverlay.classList.remove('hidden');
       };
 
-      document.getElementById('btnPower').onclick = () => engine.triggerPower();
+      // Unlimited Real Hero Attack Button (Tap or TouchStart for zero lag!)
+      btnAttack.addEventListener('touchstart', (e) => { e.preventDefault(); engine.triggerHeroAttack(); }, { passive: false });
+      btnAttack.onclick = () => engine.triggerHeroAttack();
+
       document.getElementById('btnRewind').onclick = () => engine.triggerRewind();
       document.getElementById('btnGoRewind').onclick = () => engine.triggerRewind();
+
+      // Working PWA Download / Install App Button
+      const btnInstall = document.getElementById('btnInstallApp');
+      const installModal = document.getElementById('installModal');
+      if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+        btnInstall.classList.add('hidden');
+      }
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        btnInstall.classList.remove('hidden');
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        btnInstall.classList.add('hidden');
+        showAlert('✅ ASTRAGUARD INSTALLED!', 'gold');
+      });
+      btnInstall.onclick = async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          deferredInstallPrompt = null;
+          if (outcome === 'accepted') btnInstall.classList.add('hidden');
+        } else {
+          installModal.style.display = 'flex';
+        }
+      };
+      document.getElementById('btnCloseModal').onclick = () => { installModal.style.display = 'none'; };
 
       // Mute toggle
       const btnMute = document.getElementById('btnMute');
       btnMute.textContent = AstraSound.muted ? '🔇' : '🔊';
       btnMute.onclick = () => {
-        const m = AstraSound.toggleMute();
-        btnMute.textContent = m ? '🔇' : '🔊';
+        btnMute.textContent = AstraSound.toggleMute() ? '🔇' : '🔊';
       };
 
       // 9:16 Auto-Reel Recorder
@@ -387,7 +576,7 @@
           btnReel.classList.remove('active');
           btnReel.textContent = '🎥 REC';
           const out = await AstraV2.stopReelRecording();
-          showAlert(out.ok ? '✅ REEL SAVED TO DOWNLOADS!' : 'Recording stopped', 'gold');
+          showAlert(out.ok ? '✅ REEL SAVED!' : 'Recording stopped', 'gold');
         }
       };
 
@@ -410,14 +599,20 @@
       // Hatke Toggles
       const btnMid = document.getElementById('btnMidnight');
       if (AstraV2.isMidnightActive()) btnMid.classList.add('on');
-      btnMid.onclick = () => btnMid.classList.toggle('on', AstraV2.toggleMidnight());
+      btnMid.onclick = () => {
+        btnMid.classList.toggle('on', AstraV2.toggleMidnight());
+        engine.previewWorld(AstraV2.selectedWorldIndex);
+      };
 
       const btnPerm = document.getElementById('btnPermadeath');
       if (AstraV2.permadeathEnabled) btnPerm.classList.add('on');
       btnPerm.onclick = () => btnPerm.classList.toggle('on', AstraV2.togglePermadeath());
 
       const btnBat = document.getElementById('btnBattery');
-      btnBat.onclick = () => btnBat.classList.toggle('on', AstraV2.toggleBatteryDemo());
+      btnBat.onclick = () => {
+        btnBat.classList.toggle('on', AstraV2.toggleBatteryDemo());
+        engine.previewWorld(AstraV2.selectedWorldIndex);
+      };
 
       const btnMic = document.getElementById('btnMic');
       btnMic.onclick = async () => {
@@ -430,27 +625,22 @@
       // Viral Share Buttons
       async function shareAction(title, text, url) {
         const res = await AstraV2.copyOrShare(title, text, url);
-        showAlert(res.ok ? '✅ LINK COPIED / SHARED!' : 'Copy failed — browser share allow karein', res.ok ? 'gold' : 'danger');
+        showAlert(res.ok ? '✅ LINK COPIED / SHARED!' : 'Share allow karein', res.ok ? 'gold' : 'danger');
       }
-
       document.getElementById('btnShareGhost').onclick = () => {
         if (!lastRunResult) return;
-        const url = AstraV2.buildGhostShareLink(lastRunResult.heroId, lastRunResult.distance);
-        shareAction('Beat my AstraGuard Ghost!', 'Mere Ghost ko ' + lastRunResult.distance + 'm par hara ke dikhao!', url);
+        shareAction('Beat my AstraGuard Ghost!', 'Mere Ghost ko ' + lastRunResult.distance + 'm par harao!', AstraV2.buildGhostShareLink(lastRunResult.heroId, lastRunResult.distance));
       };
       document.getElementById('btnShareRelay').onclick = () => {
         if (!lastRunResult) return;
-        const url = AstraV2.buildRelayShareLink(lastRunResult.heroId, lastRunResult.distance, lastRunResult.score, lastRunResult.worldsCleared);
-        shareAction('AstraGuard Relay Baton!', 'Maine ' + lastRunResult.distance + 'm tak pahuncha diya — ab aage tum daudo!', url);
+        shareAction('AstraGuard Relay Baton!', 'Maine ' + lastRunResult.distance + 'm tak pahuncha diya — aage tum daudo!', AstraV2.buildRelayShareLink(lastRunResult.heroId, lastRunResult.distance, lastRunResult.score, lastRunResult.worldsCleared));
       };
       document.getElementById('btnShareTroll').onclick = () => {
-        const url = AstraV2.buildTrollShareLink();
-        shareAction('AstraGuard Troll Track!', 'Yeh impossible Troll Gauntlet try karo!', url);
+        shareAction('AstraGuard Troll Track!', 'Yeh impossible Troll Gauntlet try karo!', AstraV2.buildTrollShareLink());
       };
       document.getElementById('btnShareDaily').onclick = () => {
         if (!lastRunResult) return;
-        const card = AstraV2.buildDailyEmojiScorecard(lastRunResult.heroName, lastRunResult.score, lastRunResult.distance, lastRunResult.worldsCleared, lastRunResult.bossHits);
-        shareAction('AstraGuard Daily Scorecard', card, '');
+        shareAction('AstraGuard v3 Scorecard', AstraV2.buildDailyEmojiScorecard(lastRunResult.heroName, lastRunResult.score, lastRunResult.distance, lastRunResult.worldsCleared, lastRunResult.bossHits), '');
       };
 
       // Register Service Worker
