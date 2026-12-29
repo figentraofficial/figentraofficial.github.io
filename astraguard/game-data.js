@@ -1,1176 +1,527 @@
 /* ==========================================================================
-   VARNOVYA: ASTRAGUARD v2 — MASTER GAME DATA
-   8 Free Heroes + Boss MWOSA + 15 Worlds + World-Specific Active Villains
+   VARNOVYA: ASTRAGUARD v3 — PRO MULTIVERSE DATA
+   8 Sculpted Humanoid Heroes (Unlimited Signature Attacks), 15 Living Worlds,
+   Unique Divine Pickups (Trishul, Kavach, Magnet, Jetpack), Aliens & MWOSA
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
-  const ASTRA_DATA = {
-    VERSION: '2.0.0',
-    GAME_TITLE: 'Varnovya: AstraGuard',
-    LOGO_PATH: './logo.jpg',
+  const V3_CONFIG = {
+    worldSegmentMeters: 420,
+    bossEveryNWorlds: 3,
+    inputBufferMs: 145,
+    coyoteTimeMs: 115,
+    slowMoDurationMs: 260,
+    slowMoFactor: 0.42,
+    closeCallRadius: 1.95,
+    attackFireIntervalMs: 360 // Unlimited real power — zero ammo limit!
+  };
 
-    HUB_LINKS: {
-      varnovyaHub: '../varnovya.html',
-      figentraHome: '../index.html',
-      chakravyuhTeaser: '../chakravyuh/'
+  /* ---------------- 8 FREE HEROES (REAL UNLIMITED POWERS) ---------------- */
+  const HEROES = [
+    {
+      id: 'veer',
+      name: 'Commander Veer',
+      title: 'Astra Shield Warrior',
+      img: './heroes/veer.jpg',
+      imgFallbacks: ['./heroes/veer.png', './heroes/veer.jpeg', './heroes/commander-veer.jpg', './heroes/Veer.jpg', './icon-192.png'],
+      powerName: 'Astra Shield Blast',
+      powerType: 'shield_throw',
+      powerIcon: '🛡️',
+      powerDesc: 'Golden energy shield fenk kar aliens aur obstacles tod deta hai!',
+      powerColor: '#FFD166',
+      powerAccent: '#FF9F1C',
+      visual: {
+        skin: '#D69E73',
+        hair: '#1A1614',
+        suitPrimary: '#1E2D45',
+        suitSecondary: '#D4A84B',
+        boots: '#1B2028',
+        cape: '#8F1D24',
+        accessory: 'shield',
+        scale: 1.0
+      },
+      stats: { speed: 1.02, jump: 1.02 }
     },
-
-    // v2 Pro, Viral & Hatke Mode Defaults
-    V2_CONFIG: {
-      rewindSeconds: 5,
-      rewindBufferFps: 30,
-      closeCallRadius: 1.55,
-      slowMoFactor: 0.32,
-      slowMoDurationMs: 420,
-      inputBufferMs: 160,
-      coyoteTimeMs: 130,
-      worldSegmentMeters: 380,
-      bossEveryNWorlds: 3,
-      midnightStartHour: 0,
-      midnightEndHour: 4,
-      lowBatteryThreshold: 0.20,
-      riskLaneMultiplier: 2
+    {
+      id: 'raktkaal',
+      name: 'Raktkaal',
+      title: 'Crimson Titan',
+      img: './heroes/raktkaal.jpg',
+      imgFallbacks: ['./heroes/raktkaal.png', './heroes/raktkaal.jpeg', './heroes/Raktkaal.jpg', './icon-192.png'],
+      powerName: 'Rakt Shockwave Smash',
+      powerType: 'ground_smash',
+      powerIcon: '💥',
+      powerDesc: 'Zameen par mukka maar kar red shockwave se saamne sab khatam karta hai!',
+      powerColor: '#EF233C',
+      powerAccent: '#FF6B35',
+      visual: {
+        skin: '#B51724',
+        hair: '#190B0C',
+        suitPrimary: '#242428',
+        suitSecondary: '#D90429',
+        boots: '#16161A',
+        cape: null,
+        accessory: 'heavy_fists',
+        scale: 1.18
+      },
+      stats: { speed: 0.98, jump: 1.05 }
     },
-
-    // All 8 Playable Heroes (100% Free & Unlocked)
-    // imgFallbacks ensures your existing heroes/*.jpg files load smoothly
-    HEROES: [
-      {
-        id: 'veer',
-        name: 'Commander Veer',
-        title: 'Leader of AstraGuard',
-        free: true,
-        img: 'heroes/veer.jpg',
-        imgFallbacks: ['heroes/commander_veer.jpg', 'heroes/commander-veer.jpg', 'heroes/CommanderVeer.jpg', './logo.jpg'],
-        powerName: 'Chrono Shield',
-        powerDesc: 'Sone ka Astra kavach — 5s tak har attack ko rok kar dushman ko peeche dhakelta hai.',
-        powerDuration: 5.5,
-        powerCooldown: 14,
-        stats: { speed: 1.0, jump: 1.0, armor: 1.2 },
-        model: {
-          primary: '#1E2A3B',
-          secondary: '#141519',
-          accent: '#D4A84B',
-          skin: '#C98E6B',
-          hair: '#151518',
-          emissive: '#F5C451',
-          cape: '#19202B',
-          shield: true,
-          wings: false,
-          horns: false,
-          shell: false,
-          antennae: false,
-          blades: false,
-          build: 'athletic'
-        }
+    {
+      id: 'garud',
+      name: 'Garud Man',
+      title: 'Golden Sky Guardian',
+      img: './heroes/garud.jpg',
+      imgFallbacks: ['./heroes/garud.png', './heroes/garudman.jpg', './heroes/garud-man.jpg', './heroes/Garud.jpg', './icon-192.png'],
+      powerName: 'Garud Feather Blades',
+      powerType: 'feather_storm',
+      powerIcon: '🦅',
+      powerDesc: 'Tez golden pankh-blades chhod kar aasmaan aur zameen ke aliens gira deta hai!',
+      powerColor: '#F4C430',
+      powerAccent: '#FFF3B0',
+      visual: {
+        skin: '#C88D62',
+        hair: '#1C1814',
+        suitPrimary: '#24211D',
+        suitSecondary: '#E5B43B',
+        boots: '#2C2318',
+        cape: null,
+        accessory: 'gold_wings',
+        scale: 1.04
       },
-      {
-        id: 'raktkaal',
-        name: 'Raktkaal',
-        title: 'Crimson War Titan',
-        free: true,
-        img: 'heroes/raktkaal.jpg',
-        imgFallbacks: ['heroes/Raktkaal.jpg', 'heroes/rakt_kaal.jpg', './logo.jpg'],
-        powerName: 'Rakt Smash',
-        powerDesc: 'Bhari takkar — raste ki rukawaton aur villains ko chaknachoor kar deta hai.',
-        powerDuration: 5.0,
-        powerCooldown: 15,
-        stats: { speed: 0.96, jump: 0.95, armor: 1.4 },
-        model: {
-          primary: '#9E1B24',
-          secondary: '#2B1418',
-          accent: '#D4A84B',
-          skin: '#8F1D21',
-          hair: '#1A0B0D',
-          emissive: '#FF4E2A',
-          cape: false,
-          shield: false,
-          wings: false,
-          horns: true,
-          shell: false,
-          antennae: false,
-          blades: false,
-          build: 'heavy'
-        }
-      },
-      {
-        id: 'garud',
-        name: 'Garud Man',
-        title: 'Sky Sentinel',
-        free: true,
-        img: 'heroes/garud.jpg',
-        imgFallbacks: ['heroes/garudman.jpg', 'heroes/garud-man.jpg', 'heroes/garud_man.jpg', './logo.jpg'],
-        powerName: 'Divya Udaan',
-        powerDesc: 'Sunehre pankhon se upar ud kar zameeni attacks aur traps ke upar se nikal jata hai.',
-        powerDuration: 5.2,
-        powerCooldown: 15,
-        stats: { speed: 1.05, jump: 1.18, armor: 1.0 },
-        model: {
-          primary: '#C89B3C',
-          secondary: '#2A241A',
-          accent: '#FFE08A',
-          skin: '#B87D57',
-          hair: '#241B12',
-          emissive: '#FFD060',
-          cape: false,
-          shield: false,
-          wings: 'eagle',
-          horns: false,
-          shell: false,
-          antennae: false,
-          blades: false,
-          build: 'athletic'
-        }
-      },
-      {
-        id: 'blueshadow',
-        name: 'Blue Shadow',
-        title: 'Phantom Striker',
-        free: true,
-        img: 'heroes/blueshadow.jpg',
-        imgFallbacks: ['heroes/blue_shadow.jpg', 'heroes/blue-shadow.jpg', 'heroes/BlueShadow.jpg', './logo.jpg'],
-        powerName: 'Phantom Dash',
-        powerDesc: 'Bijli si raftar aur shadow phase — aate hue attack ke aar-paar nikal jati hai.',
-        powerDuration: 4.8,
-        powerCooldown: 13,
-        stats: { speed: 1.12, jump: 1.08, armor: 0.95 },
-        model: {
-          primary: '#142038',
-          secondary: '#0D1321',
-          accent: '#27B6FF',
-          skin: '#D6A184',
-          hair: '#1EA7FF',
-          emissive: '#38CFFF',
-          cape: false,
-          shield: false,
-          wings: false,
-          horns: false,
-          shell: false,
-          antennae: false,
-          blades: true,
-          build: 'agile'
-        }
-      },
-      {
-        id: 'turtle',
-        name: 'Turtle Man',
-        title: 'Emerald Juggernaut',
-        free: true,
-        img: 'heroes/turtle.jpg',
-        imgFallbacks: ['heroes/turtleman.jpg', 'heroes/turtle-man.jpg', 'heroes/turtle_man.jpg', './logo.jpg'],
-        powerName: 'Vajra Shell',
-        powerDesc: 'Abhedya kavach — sabhi projectiles aur side attacks ko wapas uchhaal deta hai.',
-        powerDuration: 6.0,
-        powerCooldown: 16,
-        stats: { speed: 0.94, jump: 0.96, armor: 1.5 },
-        model: {
-          primary: '#2F6F3E',
-          secondary: '#5D4B2A',
-          accent: '#B59B57',
-          skin: '#3B8249',
-          hair: '#265933',
-          emissive: '#6CE07F',
-          cape: false,
-          shield: false,
-          wings: false,
-          horns: false,
-          shell: true,
-          antennae: false,
-          blades: false,
-          build: 'heavy'
-        }
-      },
-      {
-        id: 'crow',
-        name: 'Crow Man',
-        title: 'Night Stalker',
-        free: true,
-        img: 'heroes/crow.jpg',
-        imgFallbacks: ['heroes/crowman.jpg', 'heroes/crow-man.jpg', 'heroes/crow_man.jpg', './logo.jpg'],
-        powerName: 'Shadow Flock',
-        powerDesc: 'Kaale pankhon ka toofan — aas-paas ke coins kheenchta aur dushman ka nishana bigadta hai.',
-        powerDuration: 5.5,
-        powerCooldown: 14,
-        stats: { speed: 1.06, jump: 1.1, armor: 1.0 },
-        model: {
-          primary: '#1E2129',
-          secondary: '#111217',
-          accent: '#7A869A',
-          skin: '#2A2D36',
-          hair: '#0D0E12',
-          emissive: '#9CB2D4',
-          cape: '#161820',
-          shield: false,
-          wings: 'crow',
-          horns: false,
-          shell: false,
-          antennae: false,
-          blades: true,
-          build: 'agile'
-        }
-      },
-      {
-        id: 'chinta',
-        name: 'Chinta Man',
-        title: 'Hyper Tech Guardian',
-        free: true,
-        img: 'heroes/chinta.jpg',
-        imgFallbacks: ['heroes/chintaman.jpg', 'heroes/chinta-man.jpg', 'heroes/chinta_man.jpg', './logo.jpg'],
-        powerName: 'Astra Pulse',
-        powerDesc: 'Seedha samne ki lane mein energy blast maar kar active villain ko uda deta hai.',
-        powerDuration: 5.0,
-        powerCooldown: 14,
-        stats: { speed: 1.04, jump: 1.04, armor: 1.15 },
-        model: {
-          primary: '#B52222',
-          secondary: '#D4A84B',
-          accent: '#FFE58F',
-          skin: '#B52222',
-          hair: '#B52222',
-          emissive: '#FFCC40',
-          cape: false,
-          shield: false,
-          wings: false,
-          horns: false,
-          shell: false,
-          antennae: true,
-          blades: false,
-          build: 'armored'
-        }
-      },
-      {
-        id: 'flygirl',
-        name: 'Fly Girl',
-        title: 'Luminous Glider',
-        free: true,
-        img: 'heroes/flygirl.jpg',
-        imgFallbacks: ['heroes/fly_girl.jpg', 'heroes/fly-girl.jpg', 'heroes/FlyGirl.jpg', './logo.jpg'],
-        powerName: 'Solar Glide',
-        powerDesc: 'Hawa mein halki udaan + coin magnet — khatarnak traps par aaram se glide karti hai.',
-        powerDuration: 5.8,
-        powerCooldown: 14,
-        stats: { speed: 1.08, jump: 1.2, armor: 0.95 },
-        model: {
-          primary: '#232018',
-          secondary: '#D4A84B',
-          accent: '#FFE27A',
-          skin: '#CFA07E',
-          hair: '#3A2314',
-          emissive: '#FFD95A',
-          cape: false,
-          shield: false,
-          wings: 'butterfly',
-          horns: false,
-          shell: false,
-          antennae: false,
-          blades: false,
-          build: 'agile'
-        }
-      }
-    ],
-
-    // Immortal Boss MWOSA
-    BOSS: {
-      id: 'mwosa',
-      name: 'Immortal Boss MWOSA',
-      title: 'Destroyer of Realms',
-      img: 'heroes/mwosa.jpg',
-      imgFallbacks: ['heroes/boss_mwosa.jpg', 'heroes/boss-mwosa.jpg', 'heroes/MWOSA.jpg', './logo.jpg'],
-      baseHp: 4,
-      durationSeconds: 18,
-      model: {
-        primary: '#1E212B',
-        secondary: '#0E1016',
-        accent: '#D4A84B',
-        eyeGlow: '#FF2430'
-      },
-      attacks: [
-        { id: 'orb_barrage', label: 'DARK ORB BARRAGE', telegraphMs: 950, counterable: true },
-        { id: 'lane_crush', label: 'MWOSA SLAM', telegraphMs: 1050, counterable: false },
-        { id: 'shadow_slash', label: 'REALM SLASH', telegraphMs: 950, counterable: true }
-      ]
+      stats: { speed: 1.05, jump: 1.12 }
     },
-
-    /* ======================================================================
-       15 WORLDS — TIME-TRAVEL + MULTIVERSE
-       Neon STRICTLY limited to Futuristic Cyber City (and subtle holo in AI)
-       Every world has natural/authentic lighting + active attacking villains
-       ====================================================================== */
-    WORLDS: [
-      {
-        id: 'indian_village',
-        index: 1,
-        name: 'Indian Village',
-        subtitle: 'Gaon Ki Mitti & Khet',
-        era: 'earth',
-        audioTheme: 'village',
-        lighting: {
-          skyTop: '#4A8FE7',
-          skyBottom: '#F5C98B',
-          fogColor: '#E8CFA8',
-          fogDensity: 0.011,
-          sunColor: '#FFE4B5',
-          sunIntensity: 1.35,
-          ambientColor: '#C4A882',
-          ambientIntensity: 0.72,
-          rimColor: '#FFB347',
-          rimIntensity: 0.85,
-          isNeon: false
-        },
-        road: {
-          textureType: 'dirt_village',
-          primary: '#9B7653',
-          secondary: '#7C5A3B',
-          lineColor: '#C9A87C',
-          shoulderColor: '#4E7A38',
-          propStyle: 'village'
-        },
-        weather: 'dust',
-        villains: [
-          {
-            id: 'dacoit',
-            name: 'Shadow Dacoit',
-            modelType: 'humanoid_bandit',
-            color: '#3B2C26',
-            accent: '#B83227',
-            attackType: 'side_charge',
-            telegraphMs: 1000,
-            telegraphText: 'DACOIT AMBUSH!',
-            dodgeHint: 'SWIPE LANE'
-          },
-          {
-            id: 'wild_boar',
-            name: 'Wild Boar',
-            modelType: 'beast_low',
-            color: '#4F3A2D',
-            accent: '#E8DEC8',
-            attackType: 'mud_rush',
-            telegraphMs: 950,
-            telegraphText: 'BOAR CHARGE!',
-            dodgeHint: 'JUMP'
-          }
-        ]
+    {
+      id: 'blueshadow',
+      name: 'Blue Shadow',
+      title: 'Volt Assassin',
+      img: './heroes/blueshadow.jpg',
+      imgFallbacks: ['./heroes/blueshadow.png', './heroes/blue-shadow.jpg', './heroes/blue_shadow.jpg', './heroes/BlueShadow.jpg', './icon-192.png'],
+      powerName: 'Plasma Dagger Slash',
+      powerType: 'plasma_slash',
+      powerIcon: '⚡',
+      powerDesc: 'Twin electric blue blades se bijli ki tarah dushmano ko cheer deti hai!',
+      powerColor: '#38BDF8',
+      powerAccent: '#60A5FA',
+      visual: {
+        skin: '#E0AC88',
+        hair: '#1D4ED8',
+        suitPrimary: '#111827',
+        suitSecondary: '#38BDF8',
+        boots: '#0F172A',
+        cape: '#0EA5E9',
+        accessory: 'twin_blades',
+        scale: 0.96,
+        slim: true
       },
-      {
-        id: 'desi_town',
-        index: 2,
-        name: 'Desi Town',
-        subtitle: 'Bazaar & Shaam Ki Galiyan',
-        era: 'earth',
-        audioTheme: 'town',
-        lighting: {
-          skyTop: '#36588A',
-          skyBottom: '#E99B62',
-          fogColor: '#D6A17A',
-          fogDensity: 0.012,
-          sunColor: '#FFC480',
-          sunIntensity: 1.25,
-          ambientColor: '#9E8574',
-          ambientIntensity: 0.68,
-          rimColor: '#FF9E44',
-          rimIntensity: 0.9,
-          isNeon: false
-        },
-        road: {
-          textureType: 'asphalt_worn',
-          primary: '#4A4B50',
-          secondary: '#37383C',
-          lineColor: '#E6C25A',
-          shoulderColor: '#9B7C5E',
-          propStyle: 'town'
-        },
-        weather: 'dust',
-        villains: [
-          {
-            id: 'street_goon',
-            name: 'Street Goon',
-            modelType: 'humanoid_thug',
-            color: '#2B303A',
-            accent: '#D97724',
-            attackType: 'barricade_throw',
-            telegraphMs: 1000,
-            telegraphText: 'BARRICADE INCOMING!',
-            dodgeHint: 'JUMP / SWIPE'
-          },
-          {
-            id: 'auto_drifter',
-            name: 'Rogue Auto-Drifter',
-            modelType: 'vehicle_auto',
-            color: '#1E6B42',
-            accent: '#F2C12E',
-            attackType: 'lane_swerve',
-            telegraphMs: 1050,
-            telegraphText: 'AUTO DRIFT SWERVE!',
-            dodgeHint: 'SWIPE FAST'
-          }
-        ]
-      },
-      {
-        id: 'indian_mega_city',
-        index: 3,
-        name: 'Indian Mega City',
-        subtitle: 'Flyover & Metro Skyline',
-        era: 'earth',
-        audioTheme: 'megacity',
-        lighting: {
-          skyTop: '#233B63',
-          skyBottom: '#B57B5A',
-          fogColor: '#8B7973',
-          fogDensity: 0.012,
-          sunColor: '#FFD19C',
-          sunIntensity: 1.2,
-          ambientColor: '#7E8799',
-          ambientIntensity: 0.68,
-          rimColor: '#F5B65B',
-          rimIntensity: 0.95,
-          isNeon: false
-        },
-        road: {
-          textureType: 'asphalt_highway',
-          primary: '#353840',
-          secondary: '#262930',
-          lineColor: '#F0F2F5',
-          shoulderColor: '#666B75',
-          propStyle: 'megacity'
-        },
-        weather: 'none',
-        villains: [
-          {
-            id: 'hijack_drone',
-            name: 'Armored Hijack Drone',
-            modelType: 'drone_heavy',
-            color: '#2F3640',
-            accent: '#E84118',
-            attackType: 'aerial_lock',
-            telegraphMs: 1000,
-            telegraphText: 'DRONE LOCK-ON!',
-            dodgeHint: 'SLIDE / SWIPE'
-          },
-          {
-            id: 'cyber_bandit',
-            name: 'City Bandit',
-            modelType: 'humanoid_armored',
-            color: '#222831',
-            accent: '#D4A84B',
-            attackType: 'fast_dash',
-            telegraphMs: 950,
-            telegraphText: 'BANDIT DASH!',
-            dodgeHint: 'SWIPE'
-          }
-        ]
-      },
-      {
-        id: 'global_world_city',
-        index: 4,
-        name: 'Global World City',
-        subtitle: 'International Express Bridge',
-        era: 'earth',
-        audioTheme: 'global',
-        lighting: {
-          skyTop: '#2A4D7A',
-          skyBottom: '#A6C4DF',
-          fogColor: '#98B2C9',
-          fogDensity: 0.010,
-          sunColor: '#FFF5E1',
-          sunIntensity: 1.3,
-          ambientColor: '#8CA0B5',
-          ambientIntensity: 0.72,
-          rimColor: '#FFE1A8',
-          rimIntensity: 0.85,
-          isNeon: false
-        },
-        road: {
-          textureType: 'asphalt_clean',
-          primary: '#2F333A',
-          secondary: '#23272D',
-          lineColor: '#F5C842',
-          shoulderColor: '#7A828E',
-          propStyle: 'global'
-        },
-        weather: 'rain',
-        villains: [
-          {
-            id: 'mercenary',
-            name: 'Tactical Mercenary',
-            modelType: 'humanoid_tactical',
-            color: '#2C332E',
-            accent: '#C94038',
-            attackType: 'shock_grenade',
-            telegraphMs: 1000,
-            telegraphText: 'SHOCK GRENADE!',
-            dodgeHint: 'SWIPE CLEAR'
-          },
-          {
-            id: 'armored_van',
-            name: 'Armored Van',
-            modelType: 'vehicle_van',
-            color: '#232A34',
-            accent: '#C0C8D2',
-            attackType: 'double_block',
-            telegraphMs: 1100,
-            telegraphText: 'AMBUSH BLOCKADE!',
-            dodgeHint: 'FIND GAP'
-          }
-        ]
-      },
-      {
-        id: 'dinosaur_kaal',
-        index: 5,
-        name: 'Dinosaur Kaal',
-        subtitle: 'Jurassic Jungle & Volcano',
-        era: 'time_travel',
-        audioTheme: 'dino',
-        lighting: {
-          skyTop: '#3E5F3E',
-          skyBottom: '#D98C4A',
-          fogColor: '#9E8A5D',
-          fogDensity: 0.014,
-          sunColor: '#FFCC7A',
-          sunIntensity: 1.3,
-          ambientColor: '#7A8756',
-          ambientIntensity: 0.68,
-          rimColor: '#FF7E36',
-          rimIntensity: 0.95,
-          isNeon: false
-        },
-        road: {
-          textureType: 'jungle_mud',
-          primary: '#634A32',
-          secondary: '#473422',
-          lineColor: '#7D6644',
-          shoulderColor: '#2E5929',
-          propStyle: 'dino'
-        },
-        weather: 'embers',
-        villains: [
-          {
-            id: 'trex',
-            name: 'T-Rex Predator',
-            modelType: 'dino_trex',
-            color: '#4F5D32',
-            accent: '#D9A74A',
-            attackType: 'chase_roar',
-            telegraphMs: 1050,
-            telegraphText: 'T-REX STOMP!',
-            dodgeHint: 'JUMP / SWIPE'
-          },
-          {
-            id: 'raptor',
-            name: 'Hunter Raptor',
-            modelType: 'dino_raptor',
-            color: '#6E4C2B',
-            accent: '#C43A27',
-            attackType: 'leap_ambush',
-            telegraphMs: 950,
-            telegraphText: 'RAPTOR LEAP!',
-            dodgeHint: 'SWIPE LANE'
-          },
-          {
-            id: 'pterosaur',
-            name: 'Flying Pterosaur',
-            modelType: 'dino_flyer',
-            color: '#5E4B3C',
-            accent: '#C87638',
-            attackType: 'sky_dive',
-            telegraphMs: 1000,
-            telegraphText: 'PTEROSAUR DIVE!',
-            dodgeHint: 'SLIDE'
-          }
-        ]
-      },
-      {
-        id: 'pashan_kaal',
-        index: 6,
-        name: 'Pashan Kaal',
-        subtitle: 'Adimanav Gufa & Stone Valley',
-        era: 'time_travel',
-        audioTheme: 'stone',
-        lighting: {
-          skyTop: '#5E7C9C',
-          skyBottom: '#E0B27B',
-          fogColor: '#C4A57E',
-          fogDensity: 0.013,
-          sunColor: '#FFD699',
-          sunIntensity: 1.32,
-          ambientColor: '#9C886F',
-          ambientIntensity: 0.7,
-          rimColor: '#FF8C42',
-          rimIntensity: 0.9,
-          isNeon: false
-        },
-        road: {
-          textureType: 'stone_trail',
-          primary: '#7D6F5E',
-          secondary: '#594E41',
-          lineColor: '#A6957E',
-          shoulderColor: '#69533B',
-          propStyle: 'stone'
-        },
-        weather: 'embers',
-        villains: [
-          {
-            id: 'adimanav',
-            name: 'Adimanav Hunter',
-            modelType: 'caveman_spear',
-            color: '#7A4F32',
-            accent: '#D9C8A9',
-            attackType: 'spear_throw',
-            telegraphMs: 1000,
-            telegraphText: 'BHAALA ATTACK!',
-            dodgeHint: 'SWIPE / SLIDE'
-          },
-          {
-            id: 'boulder_roller',
-            name: 'Giant Rolling Boulder',
-            modelType: 'boulder',
-            color: '#6E665C',
-            accent: '#423D37',
-            attackType: 'rolling_boulder',
-            telegraphMs: 1050,
-            telegraphText: 'PATTHAR ROLLING!',
-            dodgeHint: 'SWIPE LANE'
-          }
-        ]
-      },
-      {
-        id: 'king_ka_kaal',
-        index: 7,
-        name: 'King Ka Kaal',
-        subtitle: 'Shahi Qila & Yuddh Darbar',
-        era: 'time_travel',
-        audioTheme: 'king',
-        lighting: {
-          skyTop: '#2D3B5E',
-          skyBottom: '#D99B52',
-          fogColor: '#B58958',
-          fogDensity: 0.012,
-          sunColor: '#FFD17D',
-          sunIntensity: 1.28,
-          ambientColor: '#8F775C',
-          ambientIntensity: 0.68,
-          rimColor: '#F5B841',
-          rimIntensity: 1.0,
-          isNeon: false
-        },
-        road: {
-          textureType: 'royal_cobble',
-          primary: '#736556',
-          secondary: '#52463A',
-          lineColor: '#D4A84B',
-          shoulderColor: '#8C2D2D',
-          propStyle: 'king'
-        },
-        weather: 'embers',
-        villains: [
-          {
-            id: 'evil_king',
-            name: 'Evil King',
-            modelType: 'royal_king',
-            color: '#5C1620',
-            accent: '#D4A84B',
-            attackType: 'mace_strike',
-            telegraphMs: 1050,
-            telegraphText: 'KING GADA STRIKE!',
-            dodgeHint: 'JUMP / SWIPE'
-          },
-          {
-            id: 'shahi_sainik',
-            name: 'Shahi Ghudsawar',
-            modelType: 'royal_knight',
-            color: '#464C59',
-            accent: '#C99B3B',
-            attackType: 'cavalry_charge',
-            telegraphMs: 1000,
-            telegraphText: 'SAINIK CHARGE!',
-            dodgeHint: 'SWIPE FAST'
-          },
-          {
-            id: 'royal_archer',
-            name: 'Arrow Volley',
-            modelType: 'projectile_arrows',
-            color: '#4A3423',
-            accent: '#FF6B2B',
-            attackType: 'arrow_rain',
-            telegraphMs: 950,
-            telegraphText: 'TEERON KI BAARISH!',
-            dodgeHint: 'SLIDE / SWIPE'
-          }
-        ]
-      },
-      {
-        id: 'cartooni_duniya',
-        index: 8,
-        name: 'Cartooni Duniya',
-        subtitle: 'Comic Bounce Kingdom',
-        era: 'unique',
-        audioTheme: 'cartoon',
-        lighting: {
-          skyTop: '#2FA8FF',
-          skyBottom: '#FFF1A6',
-          fogColor: '#BCE6FF',
-          fogDensity: 0.008,
-          sunColor: '#FFFFFF',
-          sunIntensity: 1.45,
-          ambientColor: '#D6EBFF',
-          ambientIntensity: 0.85,
-          rimColor: '#FFCC00',
-          rimIntensity: 0.9,
-          isNeon: false
-        },
-        road: {
-          textureType: 'cartoon_road',
-          primary: '#566478',
-          secondary: '#3C4757',
-          lineColor: '#FFE033',
-          shoulderColor: '#4CD137',
-          propStyle: 'cartoon'
-        },
-        weather: 'confetti',
-        villains: [
-          {
-            id: 'toon_goon',
-            name: 'Toon Goon',
-            modelType: 'toon_bandit',
-            color: '#E84118',
-            accent: '#FBC531',
-            attackType: 'anvil_drop',
-            telegraphMs: 1000,
-            telegraphText: 'GIANT ANVIL DROP!',
-            dodgeHint: 'SWIPE LANE'
-          },
-          {
-            id: 'spring_trap',
-            name: 'Giant Boxing Glove',
-            modelType: 'toon_glove',
-            color: '#D62828',
-            accent: '#FFFFFF',
-            attackType: 'boxing_punch',
-            telegraphMs: 950,
-            telegraphText: 'BOING PUNCH!',
-            dodgeHint: 'SLIDE / SWIPE'
-          }
-        ]
-      },
-      {
-        id: 'vegetable_duniya',
-        index: 9,
-        name: 'Vegetable Duniya',
-        subtitle: 'Sabzi Kingdom & Broccoli Jungle',
-        era: 'unique',
-        audioTheme: 'veggie',
-        lighting: {
-          skyTop: '#48A868',
-          skyBottom: '#E9F2A2',
-          fogColor: '#CBE6A8',
-          fogDensity: 0.010,
-          sunColor: '#FFF7C2',
-          sunIntensity: 1.38,
-          ambientColor: '#B8D99C',
-          ambientIntensity: 0.78,
-          rimColor: '#F59E0B',
-          rimIntensity: 0.85,
-          isNeon: false
-        },
-        road: {
-          textureType: 'veggie_path',
-          primary: '#6D8C3F',
-          secondary: '#526E2B',
-          lineColor: '#F28C28',
-          shoulderColor: '#3A7D44',
-          propStyle: 'veggie'
-        },
-        weather: 'spores',
-        villains: [
-          {
-            id: 'angry_baingan',
-            name: 'Gusse Wala Baingan',
-            modelType: 'veggie_baingan',
-            color: '#5B2378',
-            accent: '#49A03A',
-            attackType: 'charge_ram',
-            telegraphMs: 950,
-            telegraphText: 'BAINGAN TACKLE!',
-            dodgeHint: 'JUMP / SWIPE'
-          },
-          {
-            id: 'mirchi_bomber',
-            name: 'Mirchi Bomber',
-            modelType: 'veggie_mirchi',
-            color: '#D92626',
-            accent: '#429E32',
-            attackType: 'chili_bomb',
-            telegraphMs: 1000,
-            telegraphText: 'TEEKHA MIRCHI BOMB!',
-            dodgeHint: 'SWIPE CLEAR'
-          },
-          {
-            id: 'kaddu_golem',
-            name: 'Kaddu Golem',
-            modelType: 'veggie_kaddu',
-            color: '#E67E22',
-            accent: '#3B6E22',
-            attackType: 'pumpkin_roll',
-            telegraphMs: 1050,
-            telegraphText: 'KADDU ROLL!',
-            dodgeHint: 'SWIPE LANE'
-          }
-        ]
-      },
-      {
-        id: 'horror_duniya',
-        index: 10,
-        name: 'Horror Duniya',
-        subtitle: 'Bhootiya Jungle — Chakravyuh Teaser',
-        era: 'unique',
-        audioTheme: 'horror',
-        lighting: {
-          skyTop: '#0E131F',
-          skyBottom: '#2B3647',
-          fogColor: '#25303D',
-          fogDensity: 0.022,
-          sunColor: '#C5D8F0',
-          sunIntensity: 0.85,
-          ambientColor: '#3B4859',
-          ambientIntensity: 0.52,
-          rimColor: '#98B8D9',
-          rimIntensity: 0.95,
-          isNeon: false
-        },
-        road: {
-          textureType: 'horror_stone',
-          primary: '#2E333B',
-          secondary: '#1D2126',
-          lineColor: '#566270',
-          shoulderColor: '#1E2623',
-          propStyle: 'horror'
-        },
-        weather: 'fog',
-        villains: [
-          {
-            id: 'udta_bhoot',
-            name: 'Udta Bhoot',
-            modelType: 'horror_ghost',
-            color: '#D8E6F2',
-            accent: '#597D99',
-            attackType: 'fog_jumpscare',
-            telegraphMs: 950,
-            telegraphText: 'BHOOT SWOOP!',
-            dodgeHint: 'SLIDE / SWIPE'
-          },
-          {
-            id: 'kankaal_hand',
-            name: 'Kankaal & Shadow Hand',
-            modelType: 'horror_skeleton',
-            color: '#CFC8B8',
-            accent: '#232830',
-            attackType: 'ground_grab',
-            telegraphMs: 1000,
-            telegraphText: 'SHADOW GRAB!',
-            dodgeHint: 'JUMP'
-          }
-        ]
-      },
-      {
-        id: 'robotic_duniya',
-        index: 11,
-        name: 'Robotic Duniya',
-        subtitle: 'Heavy Steel Mega Factory',
-        era: 'unique',
-        audioTheme: 'robot',
-        lighting: {
-          skyTop: '#292D34',
-          skyBottom: '#6B5847',
-          fogColor: '#4A4642',
-          fogDensity: 0.014,
-          sunColor: '#FFB86C',
-          sunIntensity: 1.15,
-          ambientColor: '#696F78',
-          ambientIntensity: 0.62,
-          rimColor: '#FF8A2B',
-          rimIntensity: 1.05,
-          isNeon: false
-        },
-        road: {
-          textureType: 'industrial_steel',
-          primary: '#4A5058',
-          secondary: '#31363D',
-          lineColor: '#E5A93B',
-          shoulderColor: '#5C4033',
-          propStyle: 'robot'
-        },
-        weather: 'sparks',
-        villains: [
-          {
-            id: 'iron_mech',
-            name: 'Heavy Iron Mech',
-            modelType: 'mech_heavy',
-            color: '#5B6470',
-            accent: '#E67E22',
-            attackType: 'crusher_slam',
-            telegraphMs: 1050,
-            telegraphText: 'CRUSHER ARM SLAM!',
-            dodgeHint: 'SWIPE LANE'
-          },
-          {
-            id: 'drill_bot',
-            name: 'Drill-Bot',
-            modelType: 'mech_drill',
-            color: '#434A54',
-            accent: '#F5B041',
-            attackType: 'ground_drill',
-            telegraphMs: 1000,
-            telegraphText: 'DRILL SHOCKWAVE!',
-            dodgeHint: 'JUMP'
-          }
-        ]
-      },
-      {
-        id: 'cyber_city',
-        index: 12,
-        name: 'Futuristic Cyber City',
-        subtitle: 'Neon Skyline Express',
-        era: 'future',
-        audioTheme: 'cyber',
-        lighting: {
-          skyTop: '#0B1026',
-          skyBottom: '#2B1B4D',
-          fogColor: '#191438',
-          fogDensity: 0.014,
-          sunColor: '#7BE3FF',
-          sunIntensity: 1.0,
-          ambientColor: '#3C366B',
-          ambientIntensity: 0.62,
-          rimColor: '#00F0FF',
-          rimIntensity: 1.25,
-          isNeon: true
-        },
-        road: {
-          textureType: 'cyber_neon',
-          primary: '#191D2E',
-          secondary: '#111424',
-          lineColor: '#00E5FF',
-          shoulderColor: '#FF2E88',
-          propStyle: 'cyber'
-        },
-        weather: 'rain',
-        villains: [
-          {
-            id: 'laser_hunter',
-            name: 'Laser Hunter',
-            modelType: 'cyber_hunter',
-            color: '#1A2038',
-            accent: '#00F0FF',
-            attackType: 'beam_sweep',
-            telegraphMs: 1000,
-            telegraphText: 'LASER SWEEP!',
-            dodgeHint: 'JUMP / SLIDE'
-          },
-          {
-            id: 'hover_turret',
-            name: 'Neon Hover-Turret',
-            modelType: 'cyber_turret',
-            color: '#251C3D',
-            accent: '#FF2E88',
-            attackType: 'blink_strike',
-            telegraphMs: 950,
-            telegraphText: 'TURRET BLINK!',
-            dodgeHint: 'SWIPE FAST'
-          }
-        ]
-      },
-      {
-        id: 'ai_duniya',
-        index: 13,
-        name: 'AI Duniya',
-        subtitle: 'Neural Code Realm',
-        era: 'unique',
-        audioTheme: 'ai',
-        lighting: {
-          skyTop: '#0C1C26',
-          skyBottom: '#1B3F4C',
-          fogColor: '#132E38',
-          fogDensity: 0.013,
-          sunColor: '#98F5E1',
-          sunIntensity: 1.05,
-          ambientColor: '#35606E',
-          ambientIntensity: 0.64,
-          rimColor: '#38BDF8',
-          rimIntensity: 1.1,
-          isNeon: 'subtle'
-        },
-        road: {
-          textureType: 'ai_circuit',
-          primary: '#142630',
-          secondary: '#0E1B24',
-          lineColor: '#38E8B0',
-          shoulderColor: '#25708A',
-          propStyle: 'ai'
-        },
-        weather: 'code',
-        villains: [
-          {
-            id: 'glitch_virus',
-            name: 'Glitch Virus',
-            modelType: 'ai_glitch',
-            color: '#1F3A4D',
-            accent: '#FF4757',
-            attackType: 'glitch_wave',
-            telegraphMs: 1000,
-            telegraphText: 'GLITCH WAVE!',
-            dodgeHint: 'SWIPE LANE'
-          },
-          {
-            id: 'rogue_ai_core',
-            name: 'Rogue AI Firewall',
-            modelType: 'ai_core',
-            color: '#182C38',
-            accent: '#38E8B0',
-            attackType: 'firewall_pop',
-            telegraphMs: 950,
-            telegraphText: 'FIREWALL POP-UP!',
-            dodgeHint: 'JUMP / SLIDE'
-          }
-        ]
-      },
-      {
-        id: 'other_planet',
-        index: 14,
-        name: 'Other Planet',
-        subtitle: 'Twin-Sun Alien Crag',
-        era: 'planet',
-        audioTheme: 'alien',
-        lighting: {
-          skyTop: '#4A2346',
-          skyBottom: '#D66D4B',
-          fogColor: '#944D4D',
-          fogDensity: 0.013,
-          sunColor: '#FFAC6E',
-          sunIntensity: 1.25,
-          ambientColor: '#825163',
-          ambientIntensity: 0.66,
-          rimColor: '#F59E56',
-          rimIntensity: 0.95,
-          isNeon: false
-        },
-        road: {
-          textureType: 'alien_crater',
-          primary: '#6E3B42',
-          secondary: '#4D262E',
-          lineColor: '#B57A5C',
-          shoulderColor: '#59335E',
-          propStyle: 'alien'
-        },
-        weather: 'spores',
-        villains: [
-          {
-            id: 'alien_beast',
-            name: 'Alien Stalker Beast',
-            modelType: 'alien_beast',
-            color: '#4E2A5C',
-            accent: '#D98E32',
-            attackType: 'ground_erupt',
-            telegraphMs: 1000,
-            telegraphText: 'CRATER ERUPTION!',
-            dodgeHint: 'JUMP / SWIPE'
-          },
-          {
-            id: 'acid_crawler',
-            name: 'Acid Crawler',
-            modelType: 'alien_crawler',
-            color: '#3B4D2B',
-            accent: '#A8D94A',
-            attackType: 'acid_spit',
-            telegraphMs: 950,
-            telegraphText: 'ACID SPIT!',
-            dodgeHint: 'SWIPE CLEAR'
-          }
-        ]
-      },
-      {
-        id: 'space_multiverse',
-        index: 15,
-        name: 'Space Multiverse',
-        subtitle: 'Cosmic Starbridge',
-        era: 'cosmic',
-        audioTheme: 'space',
-        lighting: {
-          skyTop: '#070914',
-          skyBottom: '#1C2242',
-          fogColor: '#10152B',
-          fogDensity: 0.009,
-          sunColor: '#E5ECFF',
-          sunIntensity: 1.15,
-          ambientColor: '#485278',
-          ambientIntensity: 0.6,
-          rimColor: '#D4A84B',
-          rimIntensity: 1.1,
-          isNeon: false
-        },
-        road: {
-          textureType: 'space_bridge',
-          primary: '#232942',
-          secondary: '#15192B',
-          lineColor: '#D4A84B',
-          shoulderColor: '#3B4670',
-          propStyle: 'space'
-        },
-        weather: 'stars',
-        villains: [
-          {
-            id: 'gravity_orb',
-            name: 'Gravity Orb',
-            modelType: 'cosmic_orb',
-            color: '#2B224D',
-            accent: '#D4A84B',
-            attackType: 'gravity_pull',
-            telegraphMs: 1050,
-            telegraphText: 'GRAVITY PULL!',
-            dodgeHint: 'SWIPE AWAY'
-          },
-          {
-            id: 'cosmic_reaper',
-            name: 'Cosmic Reaper',
-            modelType: 'cosmic_reaper',
-            color: '#191C2B',
-            accent: '#E04F5F',
-            attackType: 'energy_slash',
-            telegraphMs: 950,
-            telegraphText: 'COSMIC SLASH!',
-            dodgeHint: 'SLIDE / JUMP'
-          }
-        ]
-      }
-    ],
-
-    // Helper: Get hero by ID safely
-    getHero: function (id) {
-      return this.HEROES.find((h) => h.id === id) || this.HEROES[0];
+      stats: { speed: 1.08, jump: 1.05 }
     },
-
-    // Helper: Get world by index (loops cleanly across all 15 worlds)
-    getWorldByIndex: function (idx) {
-      const len = this.WORLDS.length;
-      return this.WORLDS[((idx % len) + len) % len];
+    {
+      id: 'turtle',
+      name: 'Turtle Man',
+      title: 'Vajra Shell Defender',
+      img: './heroes/turtle.jpg',
+      imgFallbacks: ['./heroes/turtle.png', './heroes/turtleman.jpg', './heroes/turtle-man.jpg', './heroes/Turtle.jpg', './icon-192.png'],
+      powerName: 'Vajra Shell Spin',
+      powerType: 'shell_spin',
+      powerIcon: '🐢',
+      powerDesc: 'Ghoomta hua armored shell blast chhod kar poori lane saaf kar deta hai!',
+      powerColor: '#2EC4B6',
+      powerAccent: '#A7F3D0',
+      visual: {
+        skin: '#4E8B57',
+        hair: '#1A2E1A',
+        suitPrimary: '#244A32',
+        suitSecondary: '#D4A84B',
+        boots: '#1F2937',
+        cape: null,
+        accessory: 'shell',
+        scale: 1.06
+      },
+      stats: { speed: 1.0, jump: 1.0 }
     },
+    {
+      id: 'crow',
+      name: 'Crow Man',
+      title: 'Sonic Shadow Master',
+      img: './heroes/crow.jpg',
+      imgFallbacks: ['./heroes/crow.png', './heroes/crowman.jpg', './heroes/crow-man.jpg', './heroes/Crow.jpg', './icon-192.png'],
+      powerName: 'Kaan-Faad Crow Screech',
+      powerType: 'sonic_screech',
+      powerIcon: '🐦‍⬛',
+      powerDesc: 'Bhayankar chillane ki sonic wave aur kauwon ke jhund se aliens ko uda deta hai!',
+      powerColor: '#A855F7',
+      powerAccent: '#E9D5FF',
+      visual: {
+        skin: '#C9B8AE',
+        hair: '#09090B',
+        suitPrimary: '#13131A',
+        suitSecondary: '#6D28D9',
+        boots: '#09090B',
+        cape: '#181822',
+        accessory: 'crow_wings',
+        scale: 1.03
+      },
+      stats: { speed: 1.04, jump: 1.06 }
+    },
+    {
+      id: 'chinta',
+      name: 'Chinta Man',
+      title: 'Quantum Tech Striker',
+      img: './heroes/chinta.jpg',
+      imgFallbacks: ['./heroes/chinta.png', './heroes/chintaman.jpg', './heroes/chinta-man.jpg', './heroes/Chinta.jpg', './icon-192.png'],
+      powerName: 'Quantum Laser Barrage',
+      powerType: 'quantum_laser',
+      powerIcon: '🔴',
+      powerDesc: 'High-power red-gold quantum laser bursts se aliens ko turant bhasm karta hai!',
+      powerColor: '#FF3B30',
+      powerAccent: '#FFD166',
+      visual: {
+        skin: '#C99068',
+        hair: '#1A1A1A',
+        suitPrimary: '#9E1B24',
+        suitSecondary: '#D4A84B',
+        boots: '#1F1F24',
+        cape: null,
+        accessory: 'tech_helmet',
+        scale: 1.0
+      },
+      stats: { speed: 1.06, jump: 1.04 }
+    },
+    {
+      id: 'flygirl',
+      name: 'Fly Girl',
+      title: 'Prism Wing Fairy',
+      img: './heroes/flygirl.jpg',
+      imgFallbacks: ['./heroes/flygirl.png', './heroes/fly-girl.jpg', './heroes/fly_girl.jpg', './heroes/FlyGirl.jpg', './icon-192.png'],
+      powerName: 'Prism Wing Pulse',
+      powerType: 'sonic_wing',
+      powerIcon: '🦋',
+      powerDesc: 'Chamakte pankhon se sonic energy wave chhod kar enemies udati aur gold kheenchti hai!',
+      powerColor: '#EC4899',
+      powerAccent: '#38BDF8',
+      visual: {
+        skin: '#E2AC8A',
+        hair: '#1E1B4B',
+        suitPrimary: '#1E293B',
+        suitSecondary: '#38BDF8',
+        boots: '#111827',
+        cape: null,
+        accessory: 'butterfly_wings',
+        scale: 0.95,
+        slim: true
+      },
+      stats: { speed: 1.07, jump: 1.1 }
+    }
+  ];
 
-    // Helper: Safe image fallback handler for UI cards
-    attachHeroImage: function (imgEl, heroObj) {
-      if (!imgEl || !heroObj) return;
-      const list = [heroObj.img].concat(heroObj.imgFallbacks || []);
-      let ptr = 0;
-      imgEl.onerror = function () {
-        ptr += 1;
-        if (ptr < list.length) {
-          imgEl.src = list[ptr];
-        } else {
-          imgEl.onerror = null;
-        }
-      };
-      imgEl.src = list[0];
+  /* ---------------- UNIQUE DIVINE & TREASURE PICKUPS ---------------- */
+  const UNIQUE_PICKUPS = {
+    trishul: {
+      id: 'trishul',
+      name: 'Divya Trishul',
+      icon: '🔱',
+      duration: 8.5,
+      color: '#FFD700',
+      desc: 'Auto-Lightning Trishul Aura — sab kuch bhasm!'
+    },
+    magnet: {
+      id: 'magnet',
+      name: 'Swarna Magnet',
+      icon: '🧲',
+      duration: 10.0,
+      color: '#EF4444',
+      desc: 'Teeno lanes ka Sona & Heere khud aayenge!'
+    },
+    kavach: {
+      id: 'kavach',
+      name: 'Vajra Kavach',
+      icon: '🛡️',
+      duration: 14.0,
+      color: '#38BDF8',
+      desc: 'Suraksha Shield — 1 fatal takkar se bachaav!'
+    },
+    jetpack: {
+      id: 'jetpack',
+      name: 'Vayu Jetpack',
+      icon: '🚀',
+      duration: 7.0,
+      color: '#F97316',
+      desc: 'Aasmaan mein udo aur Gold line looto!'
+    },
+    double_gold: {
+      id: 'double_gold',
+      name: '2X Sona Shakti',
+      icon: '💎',
+      duration: 12.0,
+      color: '#A855F7',
+      desc: 'Double Score aur Double Sona!'
     }
   };
 
-  global.ASTRA_DATA = ASTRA_DATA;
+  /* ---------------- 15 LIVING MULTIVERSE LOCATIONS ---------------- */
+  const WORLDS = [
+    {
+      id: 'indian_village',
+      index: 1,
+      name: 'Indian Village',
+      hindiTag: 'Gaon, Jhopdi, Nadi & Naav',
+      icon: '🏡',
+      audioTheme: 'village',
+      road: { textureType: 'dirt_village', primary: '#9C7A54', secondary: '#7D5C3B', shoulderColor: '#4A7C34', lineColor: '#C9AD82', propStyle: 'village' },
+      lighting: { skyTop: '#3A8FD6', skyHorizon: '#F9D69B', fogColor: '#DFC59B', fogDensity: 0.0075, ambientColor: '#FFF3DA', ambientIntensity: 0.92, sunColor: '#FFE09E', sunIntensity: 1.45, rimColor: '#FFB347', rimIntensity: 0.7 },
+      villains: [
+        { name: 'Alien Scout', color: '#39FF14', accent: '#1E293B', attackType: 'lane_swerve', telegraphText: 'ALIEN SCOUT SWERVE!', dodgeHint: 'ATTACK YA DODGE!', isAlien: true },
+        { name: 'Wild Bull Charge', color: '#4A3222', accent: '#E5E5E5', attackType: 'mud_rush', telegraphText: 'BULL CHARGE!', dodgeHint: 'JUMP YA ATTACK!', isAlien: false }
+      ]
+    },
+    {
+      id: 'desi_town',
+      index: 2,
+      name: 'Desi Town',
+      hindiTag: 'Bazaar, Dukaan & Auto',
+      icon: '🛺',
+      audioTheme: 'town',
+      road: { textureType: 'asphalt_town', primary: '#494E57', secondary: '#363A42', shoulderColor: '#B5895A', lineColor: '#F3C64F', propStyle: 'town' },
+      lighting: { skyTop: '#4A8FE2', skyHorizon: '#F6CFA3', fogColor: '#D6BE9F', fogDensity: 0.0078, ambientColor: '#FFF0D4', ambientIntensity: 0.88, sunColor: '#FFD993', sunIntensity: 1.38, rimColor: '#F59E0B', rimIntensity: 0.75 },
+      villains: [
+        { name: 'Rogue Auto Drone', color: '#FACC15', accent: '#16A34A', attackType: 'side_charge', telegraphText: 'ROGUE AUTO RUSH!', dodgeHint: 'ATTACK YA SIDE!', isAlien: true },
+        { name: 'Market Mech Alien', color: '#22C55E', accent: '#7C3AED', attackType: 'beam_sweep', telegraphText: 'ALIEN BEAM!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'mega_city',
+      index: 3,
+      name: 'Mega City',
+      hindiTag: 'Buildings, Cars & Highway',
+      icon: '🏙️',
+      audioTheme: 'city',
+      road: { textureType: 'highway_city', primary: '#2F343D', secondary: '#23272F', shoulderColor: '#6B7280', lineColor: '#F8FAFC', propStyle: 'city' },
+      lighting: { skyTop: '#2563EB', skyHorizon: '#BFDBFE', fogColor: '#93B4D8', fogDensity: 0.007, ambientColor: '#E8F1FF', ambientIntensity: 0.9, sunColor: '#FFF6E0', sunIntensity: 1.42, rimColor: '#60A5FA', rimIntensity: 0.8 },
+      villains: [
+        { name: 'Alien Tank Car', color: '#DC2626', accent: '#111827', attackType: 'lane_swerve', telegraphText: 'HIGHWAY ALIEN!', dodgeHint: 'ATTACK YA DODGE!', isAlien: true },
+        { name: 'Sky Drone Hunter', color: '#38BDF8', accent: '#1E293B', attackType: 'sky_dive', telegraphText: 'DRONE DIVE!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'stone_age',
+      index: 4,
+      name: 'Aadi Pashan Kaal',
+      hindiTag: 'Bridge, Patthar, Jaanwar & Naav',
+      icon: '🦕',
+      audioTheme: 'stoneage',
+      road: { textureType: 'stone_trail', primary: '#7E6A56', secondary: '#5C4B3B', shoulderColor: '#5B6E3A', lineColor: '#A9927D', propStyle: 'stoneage' },
+      lighting: { skyTop: '#C26A38', skyHorizon: '#F4C089', fogColor: '#CFA27A', fogDensity: 0.0085, ambientColor: '#FFE4C4', ambientIntensity: 0.88, sunColor: '#FFBA70', sunIntensity: 1.4, rimColor: '#F97316', rimIntensity: 0.85 },
+      villains: [
+        { name: 'Rolling Stone Titan', color: '#6B5B4D', accent: '#F97316', attackType: 'rolling_boulder', telegraphText: 'GIANT BOULDER!', dodgeHint: 'ATTACK YA DODGE!', isAlien: false },
+        { name: 'Prehistoric Alien', color: '#84CC16', accent: '#713F12', attackType: 'leap_ambush', telegraphText: 'JUNGLE ALIEN LEAP!', dodgeHint: 'ATTACK YA JUMP!', isAlien: true }
+      ]
+    },
+    {
+      id: 'dense_jungle',
+      index: 5,
+      name: 'Dense Jungle',
+      hindiTag: 'Ped, Nadi, Hathi & Jharna',
+      icon: '🌴',
+      audioTheme: 'jungle',
+      road: { textureType: 'jungle_mud', primary: '#5E4934', secondary: '#3E5B2D', shoulderColor: '#2D5A27', lineColor: '#84A942', propStyle: 'jungle' },
+      lighting: { skyTop: '#1E6B52', skyHorizon: '#A8E0B4', fogColor: '#5F936C', fogDensity: 0.009, ambientColor: '#D9F5D8', ambientIntensity: 0.85, sunColor: '#E5F7B4', sunIntensity: 1.32, rimColor: '#4ADE80', rimIntensity: 0.78 },
+      villains: [
+        { name: 'Venom Alien Stalker', color: '#10B981', accent: '#FACC15', attackType: 'ground_grab', telegraphText: 'VENOM AMBUSH!', dodgeHint: 'JUMP YA ATTACK!', isAlien: true },
+        { name: 'Jungle Wing Beast', color: '#65A30D', accent: '#DC2626', attackType: 'sky_dive', telegraphText: 'SKY BEAST DIVE!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'himalaya_snow',
+      index: 6,
+      name: 'Snowy Himalayas',
+      hindiTag: 'Barf, Pahad, Yak & Cabin',
+      icon: '🏔️',
+      audioTheme: 'snow',
+      road: { textureType: 'snow_ice', primary: '#D8E6F2', secondary: '#A5C2DC', shoulderColor: '#EFF6FF', lineColor: '#60A5FA', propStyle: 'snow' },
+      lighting: { skyTop: '#1E40AF', skyHorizon: '#E0F2FE', fogColor: '#C5DCF0', fogDensity: 0.008, ambientColor: '#F0F9FF', ambientIntensity: 0.96, sunColor: '#FFFFFF', sunIntensity: 1.4, rimColor: '#38BDF8', rimIntensity: 0.85 },
+      villains: [
+        { name: 'Frost Yeti Alien', color: '#93C5FD', accent: '#1E3A8A', attackType: 'charge_ram', telegraphText: 'FROST YETI CHARGE!', dodgeHint: 'ATTACK YA JUMP!', isAlien: true },
+        { name: 'Ice Shard Drone', color: '#38BDF8', accent: '#E0F2FE', attackType: 'beam_sweep', telegraphText: 'ICE LASER!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'thar_desert',
+      index: 7,
+      name: 'Thar Desert',
+      hindiTag: 'Registan, Oont, Qila & Oasis',
+      icon: '🐪',
+      audioTheme: 'desert',
+      road: { textureType: 'desert_sand', primary: '#D9A760', secondary: '#BC843D', shoulderColor: '#E5BD7C', lineColor: '#F6E0B5', propStyle: 'desert' },
+      lighting: { skyTop: '#2563EB', skyHorizon: '#FDE68A', fogColor: '#E6C282', fogDensity: 0.0072, ambientColor: '#FFF5D6', ambientIntensity: 0.95, sunColor: '#FFE499', sunIntensity: 1.5, rimColor: '#F59E0B', rimIntensity: 0.85 },
+      villains: [
+        { name: 'Sand Worm Alien', color: '#D97706', accent: '#7C2D12', attackType: 'ground_erupt', telegraphText: 'SAND ALIEN ERUPT!', dodgeHint: 'JUMP YA ATTACK!', isAlien: true },
+        { name: 'Desert Raider Bot', color: '#B45309', accent: '#FACC15', attackType: 'side_charge', telegraphText: 'DESERT RAIDER!', dodgeHint: 'ATTACK YA DODGE!', isAlien: true }
+      ]
+    },
+    {
+      id: 'ancient_kingdom',
+      index: 8,
+      name: 'Royal Kingdom',
+      hindiTag: 'Mahal, Ghode, Rath & Mashal',
+      icon: '🏰',
+      audioTheme: 'kingdom',
+      road: { textureType: 'royal_cobble', primary: '#8B7968', secondary: '#695A4C', shoulderColor: '#B89B5E', lineColor: '#E5C67B', propStyle: 'kingdom' },
+      lighting: { skyTop: '#7C3AED', skyHorizon: '#FDBA74', fogColor: '#C89E7E', fogDensity: 0.0078, ambientColor: '#FFEBD2', ambientIntensity: 0.88, sunColor: '#FFCA7A', sunIntensity: 1.38, rimColor: '#F59E0B', rimIntensity: 0.85 },
+      villains: [
+        { name: 'Shadow Knight', color: '#334155', accent: '#EF4444', attackType: 'cavalry_charge', telegraphText: 'SHADOW KNIGHT!', dodgeHint: 'ATTACK YA DODGE!', isAlien: false },
+        { name: 'Cursed Archer Drone', color: '#7C3AED', accent: '#FDE047', attackType: 'arrow_rain', telegraphText: 'ARROW VOLLEY!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'ocean_bridge',
+      index: 9,
+      name: 'Ocean Highway',
+      hindiTag: 'Samundar, Jahaj, Lighthouse',
+      icon: '🌊',
+      audioTheme: 'ocean',
+      road: { textureType: 'ocean_bridge', primary: '#475569', secondary: '#334155', shoulderColor: '#0284C7', lineColor: '#E0F2FE', propStyle: 'ocean' },
+      lighting: { skyTop: '#0284C7', skyHorizon: '#BAE6FD', fogColor: '#7DD3FC', fogDensity: 0.0068, ambientColor: '#E0F2FE', ambientIntensity: 0.94, sunColor: '#FFF7D6', sunIntensity: 1.45, rimColor: '#38BDF8', rimIntensity: 0.82 },
+      villains: [
+        { name: 'Kraken Alien Tentacle', color: '#0E7490', accent: '#22D3EE', attackType: 'ground_grab', telegraphText: 'SEA ALIEN STRIKE!', dodgeHint: 'JUMP YA ATTACK!', isAlien: true },
+        { name: 'Sea Bomber UFO', color: '#0284C7', accent: '#F43F5E', attackType: 'sky_dive', telegraphText: 'OCEAN UFO DIVE!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'haunted_forest',
+      index: 10,
+      name: 'Haunted Forest',
+      hindiTag: 'Bhootiya Haveli & Chamgadar',
+      icon: '👻',
+      audioTheme: 'haunted',
+      road: { textureType: 'haunted_dirt', primary: '#2D2838', secondary: '#1D1926', shoulderColor: '#3F2D4A', lineColor: '#A855F7', propStyle: 'haunted' },
+      lighting: { skyTop: '#0F0A1E', skyHorizon: '#4C1D95', fogColor: '#26183D', fogDensity: 0.011, ambientColor: '#C4B5FD', ambientIntensity: 0.76, sunColor: '#A78BFA', sunIntensity: 1.05, rimColor: '#C084FC', rimIntensity: 0.95 },
+      villains: [
+        { name: 'Phantom Alien', color: '#9333EA', accent: '#4ADE80', attackType: 'fog_jumpscare', telegraphText: 'PHANTOM ATTACK!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true },
+        { name: 'Cursed Pumpkin', color: '#EA580C', accent: '#FDE047', attackType: 'pumpkin_roll', telegraphText: 'ROLLING PUMPKIN!', dodgeHint: 'JUMP YA ATTACK!', isAlien: false }
+      ]
+    },
+    {
+      id: 'volcano_valley',
+      index: 11,
+      name: 'Volcano Valley',
+      hindiTag: 'Jwalamukhi, Lava & Aag',
+      icon: '🌋',
+      audioTheme: 'volcano',
+      road: { textureType: 'lava_stone', primary: '#2C2323', secondary: '#1A1414', shoulderColor: '#EA580C', lineColor: '#FB923C', propStyle: 'volcano' },
+      lighting: { skyTop: '#450A0A', skyHorizon: '#EA580C', fogColor: '#591C12', fogDensity: 0.0095, ambientColor: '#FDBA74', ambientIntensity: 0.85, sunColor: '#FB923C', sunIntensity: 1.35, rimColor: '#EF4444', rimIntensity: 1.1 },
+      villains: [
+        { name: 'Magma Alien Golem', color: '#DC2626', accent: '#FDE047', attackType: 'ground_erupt', telegraphText: 'MAGMA ALIEN!', dodgeHint: 'ATTACK YA JUMP!', isAlien: true },
+        { name: 'Fire Meteor Drone', color: '#F97316', accent: '#FEF08A', attackType: 'sky_dive', telegraphText: 'METEOR DIVE!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'cyber_city',
+      index: 12,
+      name: 'Cyber City',
+      hindiTag: 'Neon Towers & Hover Cars',
+      icon: '🌃',
+      audioTheme: 'cyber',
+      road: { textureType: 'cyber_grid', primary: '#171C2B', secondary: '#0E121D', shoulderColor: '#06B6D4', lineColor: '#F472B6', propStyle: 'cyber' },
+      lighting: { skyTop: '#0B1026', skyHorizon: '#312E81', fogColor: '#161B38', fogDensity: 0.009, ambientColor: '#A5F3FC', ambientIntensity: 0.82, sunColor: '#38BDF8', sunIntensity: 1.2, rimColor: '#F472B6', rimIntensity: 1.15 },
+      villains: [
+        { name: 'Cyber Alien Enforcer', color: '#06B6D4', accent: '#EC4899', attackType: 'lane_swerve', telegraphText: 'CYBER ALIEN!', dodgeHint: 'ATTACK YA DODGE!', isAlien: true },
+        { name: 'Laser Sweeper Bot', color: '#EC4899', accent: '#38BDF8', attackType: 'beam_sweep', telegraphText: 'LASER SWEEP!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'robot_factory',
+      index: 13,
+      name: 'Robotic Factory',
+      hindiTag: 'Mechs, Steel & Drones',
+      icon: '🤖',
+      audioTheme: 'robot',
+      road: { textureType: 'metal_deck', primary: '#374151', secondary: '#1F2937', shoulderColor: '#F59E0B', lineColor: '#FACC15', propStyle: 'robot' },
+      lighting: { skyTop: '#1F2937', skyHorizon: '#6B7280', fogColor: '#374151', fogDensity: 0.0085, ambientColor: '#E5E7EB', ambientIntensity: 0.86, sunColor: '#FDE68A', sunIntensity: 1.3, rimColor: '#F59E0B', rimIntensity: 0.95 },
+      villains: [
+        { name: 'Crusher Mech', color: '#64748B', accent: '#EF4444', attackType: 'boxing_punch', telegraphText: 'MECH PUNCH!', dodgeHint: 'SLIDE YA ATTACK!', isAlien: true },
+        { name: 'Drill Alien Bot', color: '#F59E0B', accent: '#111827', attackType: 'ground_drill', telegraphText: 'DRILL BOT!', dodgeHint: 'JUMP YA ATTACK!', isAlien: true }
+      ]
+    },
+    {
+      id: 'alien_planet',
+      index: 14,
+      name: 'Alien Planet',
+      hindiTag: 'Crystals, Aliens & UFOs',
+      icon: '👽',
+      audioTheme: 'alien',
+      road: { textureType: 'alien_crystal', primary: '#2B1F4A', secondary: '#1D1436', shoulderColor: '#10B981', lineColor: '#34D399', propStyle: 'alien' },
+      lighting: { skyTop: '#1E1B4B', skyHorizon: '#065F46', fogColor: '#1F2047', fogDensity: 0.0085, ambientColor: '#A7F3D0', ambientIntensity: 0.86, sunColor: '#34D399', sunIntensity: 1.25, rimColor: '#A855F7', rimIntensity: 1.05 },
+      villains: [
+        { name: 'Xeno Warlord Alien', color: '#22C55E', accent: '#A855F7', attackType: 'side_charge', telegraphText: 'XENO ALIEN CHARGE!', dodgeHint: 'ATTACK YA DODGE!', isAlien: true },
+        { name: 'Gravity UFO', color: '#A855F7', accent: '#34D399', attackType: 'gravity_pull', telegraphText: 'UFO GRAVITY PULL!', dodgeHint: 'BLAST WITH POWER!', isAlien: true }
+      ]
+    },
+    {
+      id: 'deep_space',
+      index: 15,
+      name: 'Deep Space',
+      hindiTag: 'Antariksh, Spaceship & Aliens',
+      icon: '🚀',
+      audioTheme: 'space',
+      road: { textureType: 'space_highway', primary: '#131A2E', secondary: '#0A0F1E', shoulderColor: '#38BDF8', lineColor: '#FFD166', propStyle: 'space' },
+      lighting: { skyTop: '#030712', skyHorizon: '#1E1B4B', fogColor: '#090D1F', fogDensity: 0.006, ambientColor: '#CBD5E1', ambientIntensity: 0.84, sunColor: '#E0F2FE', sunIntensity: 1.3, rimColor: '#38BDF8', rimIntensity: 1.1 },
+      villains: [
+        { name: 'Star Alien Raider', color: '#39FF14', accent: '#38BDF8', attackType: 'lane_swerve', telegraphText: 'SPACE ALIEN!', dodgeHint: 'POWER SE UDAO!', isAlien: true },
+        { name: 'Alien Warship Drone', color: '#F43F5E', accent: '#FFD166', attackType: 'sky_dive', telegraphText: 'SPACESHIP ATTACK!', dodgeHint: 'SLIDE YA BLAST!', isAlien: true }
+      ]
+    }
+  ];
+
+  const BOSS = {
+    name: 'MWOSA',
+    title: 'Immortal Multiverse Overlord',
+    baseHp: 5,
+    durationSeconds: 18,
+    color: '#1E1B24',
+    armorColor: '#D4A84B',
+    eyeColor: '#FF2A2A'
+  };
+
+  function getHero(id) {
+    return HEROES.find((h) => h.id === id) || HEROES[0];
+  }
+
+  function getWorldByIndex(idx) {
+    const len = WORLDS.length;
+    const safe = ((idx % len) + len) % len;
+    return WORLDS[safe];
+  }
+
+  function getWorldById(id) {
+    return WORLDS.find((w) => w.id === id) || WORLDS[0];
+  }
+
+  function attachHeroImage(imgEl, hero) {
+    const sources = [hero.img].concat(hero.imgFallbacks || []);
+    let ptr = 0;
+    imgEl.src = sources[0];
+    imgEl.onerror = function () {
+      ptr += 1;
+      if (ptr < sources.length) {
+        imgEl.src = sources[ptr];
+      } else {
+        imgEl.onerror = null;
+      }
+    };
+  }
+
+  global.ASTRA_DATA = {
+    V3_CONFIG,
+    V2_CONFIG: V3_CONFIG, // backwards-safe alias
+    HEROES,
+    UNIQUE_PICKUPS,
+    WORLDS,
+    BOSS,
+    getHero,
+    getWorldByIndex,
+    getWorldById,
+    attachHeroImage
+  };
 })(window);
