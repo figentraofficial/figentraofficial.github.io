@@ -1,11 +1,11 @@
 /* ==========================================================================
-   FIGENTRA & VARNOVYA — UNIFIED MASTER ENGINE (content.js)
-   Exact Logo-Matched Colors + 7 Brands + 55 Official Social Accounts
+   FIGENTRA SUPER APP — UNIFIED MASTER ENGINE (content.js)
+   7 Brands • 55 Verified Social Accounts • 5 Live Sheet Tabs • 5 Sub-Apps
    ========================================================================== */
 
 const FIGENTRA_CONFIG = {
-  brandName: "Figentra",
-  tagline: "Official Digital Media, AI & Creator Network",
+  brandName: "FIGENTRA",
+  tagline: "Official Creator, AI & Entertainment Super App",
   siteUrl: "https://figentraofficial.github.io",
   businessEmail: "figentrabusiness@gmail.com",
   floatingDmUrl: "https://www.instagram.com/figentraofficial?hvrq=N2I2Y2toYXlmbHI0",
@@ -15,9 +15,76 @@ const FIGENTRA_CONFIG = {
     prompts: "Prompts",
     store: "Store",
     guides: "Guides",
-    comics: "Comics"
+    comics: "Comic",
+    materials: "Materials"
   }
 };
+
+/* ==========================================================================
+   FIGENTRA ECOSYSTEM APPS & GAMES (2 GAMES + 3 CREATOR APPS)
+   ========================================================================== */
+const FIGENTRA_APPS = [
+  {
+    id: "chakravyuh",
+    category: "games",
+    name: "Varnovya: Chakravyuh",
+    nameHi: "वार्नोव्या: चक्रव्यूह 3D",
+    badge: "3D Open-World Action",
+    desc: "4 Seasons, 20 Real 3D Worlds, Unlimited Astra & Bombs, Rides & Mega Bosses.",
+    descHi: "4 सीज़न, 20 ओपन-वर्ल्ड 3D लोकेशन, अनलिमिटेड अस्त्र, बॉम्ब और मेगा बॉस फाइट।",
+    url: "./chakravyuh/",
+    icon: "./chakravyuh/icon-192.png",
+    accent: "#f5c451"
+  },
+  {
+    id: "astraguard",
+    category: "games",
+    name: "AstraGuard",
+    nameHi: "एस्ट्रागार्ड (AstraGuard)",
+    badge: "Arcade Defense",
+    desc: "Fast-paced cosmic defense action game built for instant zero-lag play.",
+    descHi: "तेज़-तर्रार स्पेस डिफेंस एक्शन गेम — बिना डाउनलोड सीधे खेलें।",
+    url: "./astraguard/",
+    icon: "./icon-192.png",
+    accent: "#38bdf8"
+  },
+  {
+    id: "intraedit",
+    category: "apps",
+    name: "IntraEdit",
+    nameHi: "इंट्राएडिट (IntraEdit)",
+    badge: "Video & Media Editor",
+    desc: "Browser-based creator editing workspace with zero watermark.",
+    descHi: "बिना वॉटरमार्क वाला क्रिएटर एडिटिंग टूल सीधे ब्राउज़र में।",
+    url: "./intraedit/",
+    icon: "./intraedit.png",
+    accent: "#a855f7"
+  },
+  {
+    id: "intragraphic",
+    category: "apps",
+    name: "IntraGraphic",
+    nameHi: "इंट्राग्राफिक (IntraGraphic)",
+    badge: "Graphic & Thumbnail Studio",
+    desc: "Design thumbnails, posters, banners, and social graphics free.",
+    descHi: "थंबनेल, पोस्टर और सोशल मीडिया ग्राफिक्स बिल्कुल फ्री बनाएं।",
+    url: "./intragraphic/",
+    icon: "./intragraphic.png",
+    accent: "#00f5c4"
+  },
+  {
+    id: "intradoc",
+    category: "apps",
+    name: "IntraDoc",
+    nameHi: "इंट्राडॉक (IntraDoc)",
+    badge: "PDF & Document Utility",
+    desc: "Fast offline-ready document and PDF creator tool for students & creators.",
+    descHi: "स्टूडेंट्स और क्रिएटर्स के लिए तेज़ और फ्री PDF व डॉक्यूमेंट टूल।",
+    url: "./intradoc/",
+    icon: "./icon-192.png",
+    accent: "#2575fc"
+  }
+];
 
 /* ==========================================================================
    ALL 7 BRANDS & 55 VERIFIED SOCIAL ACCOUNTS (LOGO-MATCHED COLORS)
@@ -167,8 +234,6 @@ const FIGENTRA_BRANDS = [
     accentText: "#ffffff",
     bio: "Official Comics & Manhwa Studio by Figentra — Read free English & Hindi Action, Sci-Fi, Comedy, Romance, and Horror comics.",
     accountsTitle: "VARNOVYA OFFICIAL ACCOUNTS",
-    portalUrl: "varnovya.html",
-    portalLabel: "Open Varnovya Comics Portal →",
     links: [
       { platform: "instagram", name: "Instagram", handle: "@varnovya", url: "https://www.instagram.com/varnovya?fqnt=MW53dmc1ZWNmbGt2bQ==" },
       { platform: "instagram", name: "Instagram 2", handle: "@varnovya1", url: "https://www.instagram.com/varnovya1?evlk=MTJsZDNvNDY5dGg2Mw==" },
@@ -228,7 +293,7 @@ const STARTER_GUIDES = [
 ];
 
 /* ==========================================================================
-   SHARED UTILITIES (USED BY BOTH index.html AND varnovya.html)
+   SHARED UTILITIES (GOOGLE SHEETS + DRIVE PREVIEW / AUDIO / 1-TAP DOWNLOAD)
    ========================================================================== */
 const FigentraEngine = {
   escapeHtml(str) {
@@ -243,7 +308,7 @@ const FigentraEngine = {
   safeUrl(url) {
     const raw = String(url || "").trim();
     if (!raw) return "";
-    if (/^(https?:\/\/|mailto:|\/|[a-zA-Z0-9._-]+\.html)/i.test(raw)) {
+    if (/^(https?:\/\/|mailto:|\/|\.?\/|[a-zA-Z0-9._-]+\.html)/i.test(raw)) {
       return raw;
     }
     return "";
@@ -269,6 +334,20 @@ const FigentraEngine = {
   getDrivePreviewUrl(url) {
     const id = this.getDriveFileId(url);
     return id ? `https://drive.google.com/file/d/${id}/preview` : null;
+  },
+
+  getDriveDownloadUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    const id = this.getDriveFileId(raw);
+    return id ? `https://drive.google.com/uc?export=download&id=${id}` : this.safeUrl(raw);
+  },
+
+  getDriveAudioUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    const id = this.getDriveFileId(raw);
+    return id ? `https://docs.google.com/uc?export=open&id=${id}` : this.safeUrl(raw);
   },
 
   normalizeImageUrl(url) {
