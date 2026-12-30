@@ -1,0 +1,72 @@
+{
+  "id": "/",
+  "name": "FIGENTRA — Creator & Entertainment Super App",
+  "short_name": "FIGENTRA",
+  "description": "100% Free AI Prompts, Creator Guides, Editing Materials, Varnovya Comics, Games & Curated Store — All in One App.",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#070a12",
+  "theme_color": "#070a12",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["entertainment", "productivity", "utilities", "books", "games"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "AI Prompts & Guides",
+      "short_name": "Prompts",
+      "description": "Copy-paste free AI video and image prompts",
+      "url": "./index.html?tab=prompts",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Games & Creator Apps",
+      "short_name": "Apps",
+      "description": "Play Chakravyuh, AstraGuard and launch creator tools",
+      "url": "./index.html?tab=apps",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Free Editing Materials",
+      "short_name": "Materials",
+      "description": "Download free PNGs, backgrounds, thumbnails and SFX",
+      "url": "./index.html?tab=materials",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Varnovya Comics",
+      "short_name": "Comics",
+      "description": "Read free original English and Hindi digital comics",
+      "url": "./index.html?tab=comics",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
