@@ -1,4 +1,4 @@
-const CACHE_NAME = 'varnovya-chakravyuh-v1';
+const CACHE_NAME = 'varnovya-chakravyuh-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -38,7 +38,6 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Cache-First for heavy character PNGs & Three.js CDN
   if (url.pathname.includes('/chars/') || url.pathname.endsWith('.png') || url.hostname.includes('jsdelivr')) {
     event.respondWith(
       caches.match(req).then((cached) => {
@@ -55,7 +54,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First with Offline Fallback for code files
   event.respondWith(
     fetch(req)
       .then((res) => {
