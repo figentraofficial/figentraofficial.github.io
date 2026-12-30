@@ -6,11 +6,10 @@ window.CHAKRA = window.CHAKRA || {};
   const AudioEngine = {
     ctx: null,
     masterGain: null,
-    droneOsc: null,
-    droneGain: null,
     enabled: true,
-    heartbeatTimer: 0,
-    sirenTimer: 0,
+    customAudio: null,
+    customUrl: null,
+    customName: '',
 
     init() {
       this.enabled = C.Storage.data.sound !== false;
@@ -20,12 +19,14 @@ window.CHAKRA = window.CHAKRA || {};
           if (!AC) return;
           this.ctx = new AC();
           this.masterGain = this.ctx.createGain();
-          this.masterGain.gain.value = this.enabled ? 0.65 : 0;
+          this.masterGain.gain.value = this.enabled ? 0.68 : 0;
           this.masterGain.connect(this.ctx.destination);
-          this.startDrone();
         }
         if (this.ctx && this.ctx.state === 'suspended') {
           this.ctx.resume().catch(() => {});
+        }
+        if (this.customAudio && this.enabled && this.customAudio.paused) {
+          this.customAudio.play().catch(() => {});
         }
       };
       window.addEventListener('pointerdown', unlock, { passive: true });
@@ -37,41 +38,42 @@ window.CHAKRA = window.CHAKRA || {};
       C.Storage.data.sound = this.enabled;
       C.Storage.save();
       if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(this.enabled ? 0.65 : 0, this.ctx.currentTime, 0.05);
+        this.masterGain.gain.setTargetAtTime(this.enabled ? 0.68 : 0, this.ctx.currentTime, 0.05);
+      }
+      if (this.customAudio) {
+        this.customAudio.muted = !this.enabled;
+        if (this.enabled) this.customAudio.play().catch(() => {});
+        else this.customAudio.pause();
       }
     },
 
-    startDrone() {
-      if (!this.ctx || this.droneOsc) return;
-      const osc = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.value = 46;
-      filter.type = 'lowpass';
-      filter.frequency.value = 120;
-      gain.gain.value = 0.05;
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      this.droneOsc = osc;
-      this.droneGain = gain;
-    },
+    /* ==================== CUSTOM SONG PLAYER (MP3/WAV/M4A) ==================== */
+    loadCustomSong(file) {
+      if (!file) return false;
+      try {
+        if (this.customAudio) {
+          this.customAudio.pause();
+          this.customAudio.src = '';
+        }
+        if (this.customUrl) URL.revokeObjectURL(this.customUrl);
 
-    connectSpatial(node, panVal) {
-      if (!this.ctx) return;
-      if (typeof this.ctx.createStereoPanner === 'function') {
-        const panner = this.ctx.createStereoPanner();
-        panner.pan.value = Math.max(-1, Math.min(1, panVal || 0));
-        node.connect(panner);
-        panner.connect(this.masterGain);
-      } else {
-        node.connect(this.masterGain);
+        this.customUrl = URL.createObjectURL(file);
+        this.customName = file.name.replace(/\.[^/.]+$/, '');
+        this.customAudio = new Audio(this.customUrl);
+        this.customAudio.loop = true;
+        this.customAudio.volume = 0.55;
+        this.customAudio.muted = !this.enabled;
+        if (this.enabled) {
+          this.customAudio.play().catch(() => {});
+        }
+        return this.customName;
+      } catch (e) {
+        return false;
       }
     },
 
-    tone(freq, dur, type, vol, endFreq, pan) {
+    /* ==================== CORE SYNTH HELPERS ==================== */
+    tone(freq, dur, type, vol, endFreq) {
       if (!this.ctx || !this.enabled) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -80,126 +82,121 @@ window.CHAKRA = window.CHAKRA || {};
       osc.frequency.setValueAtTime(freq, now);
       if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(vol || 0.18, now + 0.015);
+      gain.gain.linearRampToValueAtTime(vol || 0.2, now + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
       osc.connect(gain);
-      this.connectSpatial(gain, pan || 0);
+      gain.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + dur + 0.02);
     },
 
-    noiseBurst(dur, vol, filterFreq, pan) {
+    noise(dur, vol, filterFreq) {
       if (!this.ctx || !this.enabled) return;
       const now = this.ctx.currentTime;
       const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.frequency.value = filterFreq || 420;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(vol || 0.15, now);
+      gain.gain.setValueAtTime(vol || 0.2, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
       src.connect(filter);
       filter.connect(gain);
-      this.connectSpatial(gain, pan || 0);
+      gain.connect(this.masterGain);
       src.start(now);
     },
 
-    footstep(sprint) {
-      this.noiseBurst(0.06, sprint ? 0.16 : 0.09, sprint ? 320 : 240, (Math.random() - 0.5) * 0.2);
+    /* ==================== COMBAT & WORLD SFX ==================== */
+    meleeSwing(weaponId) {
+      if (weaponId === 'mace') {
+        this.tone(160, 0.2, 'sawtooth', 0.28, 52);
+        this.noise(0.16, 0.22, 220);
+      } else if (weaponId === 'trident') {
+        this.tone(540, 0.16, 'triangle', 0.22, 180);
+        this.noise(0.12, 0.18, 920);
+      } else if (weaponId === 'sword') {
+        this.tone(680, 0.11, 'sine', 0.2, 240);
+        this.noise(0.1, 0.18, 1200);
+      } else {
+        this.tone(240, 0.16, 'sawtooth', 0.24, 90);
+        this.noise(0.14, 0.2, 480);
+      }
     },
 
-    spatialStalkerStep(pan, proximity) {
-      if (proximity <= 0.05) return;
-      const v = Math.min(0.42, proximity * 0.36);
-      this.tone(85, 0.14, 'triangle', v, 42, pan);
-      this.noiseBurst(0.08, v * 0.65, 190, pan);
+    gunShot(multi) {
+      this.tone(multi > 1 ? 760 : 620, 0.09, 'sawtooth', 0.18, 130);
+      this.noise(0.06, 0.14, 1400);
     },
 
-    heartbeat(intensity) {
-      const vol = 0.12 + intensity * 0.28;
-      this.tone(68, 0.13, 'sine', vol, 36, 0);
-      setTimeout(() => this.tone(58, 0.16, 'sine', vol * 0.8, 30, 0), 165);
+    robotLaser() {
+      this.tone(980, 0.11, 'triangle', 0.14, 320);
     },
 
-    relic() {
-      this.tone(523, 0.14, 'triangle', 0.22, 784, 0);
-      setTimeout(() => this.tone(784, 0.24, 'sine', 0.24, 1046, 0), 90);
+    bombThrow() {
+      this.tone(360, 0.16, 'sine', 0.16, 180);
     },
 
-    gateOpen() {
-      [330, 440, 554, 659].forEach((f, i) => {
-        setTimeout(() => this.tone(f, 0.32, 'triangle', 0.22, f * 1.05, 0), i * 85);
+    bombExplode() {
+      this.tone(110, 0.52, 'sawtooth', 0.42, 28);
+      this.noise(0.48, 0.42, 160);
+    },
+
+    enemyHit(crit) {
+      this.tone(crit ? 420 : 280, 0.08, 'square', crit ? 0.22 : 0.14, 120);
+    },
+
+    enemyDeath() {
+      this.tone(260, 0.22, 'sawtooth', 0.22, 55);
+      this.noise(0.18, 0.18, 340);
+    },
+
+    lootPickup() {
+      this.tone(540, 0.12, 'triangle', 0.2, 840);
+      setTimeout(() => this.tone(840, 0.2, 'sine', 0.22, 1180), 70);
+    },
+
+    bossRoar() {
+      this.tone(135, 0.7, 'sawtooth', 0.36, 42);
+      this.noise(0.55, 0.28, 190);
+    },
+
+    furyActivate() {
+      [261, 330, 392, 523, 659].forEach((f, i) => {
+        setTimeout(() => this.tone(f, 0.25, 'sawtooth', 0.18, f * 1.15), i * 55);
       });
     },
 
-    wallShift() {
-      this.tone(92, 0.65, 'sawtooth', 0.22, 34, 0);
-      this.noiseBurst(0.55, 0.22, 160, 0);
+    rideToggle(on) {
+      this.tone(on ? 140 : 280, 0.24, 'sawtooth', 0.22, on ? 420 : 110);
     },
 
-    pulse() {
-      this.tone(920, 0.45, 'sine', 0.22, 240, 0);
+    radarPulse() {
+      this.tone(920, 0.42, 'sine', 0.2, 260);
     },
 
     power() {
-      this.tone(220, 0.35, 'sawtooth', 0.26, 660, 0);
-      this.noiseBurst(0.25, 0.2, 500, 0);
+      this.tone(220, 0.32, 'sawtooth', 0.25, 660);
+      this.noise(0.22, 0.2, 520);
     },
 
     damage() {
-      this.tone(150, 0.28, 'sawtooth', 0.34, 48, 0);
-      this.noiseBurst(0.22, 0.3, 300, 0);
-    },
-
-    statueScare() {
-      this.tone(760, 0.18, 'square', 0.2, 210, 0);
+      this.tone(140, 0.24, 'sawtooth', 0.32, 46);
+      this.noise(0.18, 0.26, 260);
     },
 
     mercChime() {
       [440, 554, 659, 880].forEach((f, i) => {
-        setTimeout(() => this.tone(f, 0.35, 'sine', 0.2, f * 1.02, 0), i * 95);
+        setTimeout(() => this.tone(f, 0.34, 'sine', 0.2, f * 1.04), i * 85);
       });
     },
 
-    sirenBlip() {
-      this.tone(620, 0.34, 'sawtooth', 0.16, 420, 0);
-    },
-
     uiClick() {
-      this.tone(520, 0.05, 'triangle', 0.1, 680, 0);
-    },
-
-    update(dt, panicLevel, heistActive) {
-      if (!this.ctx || !this.enabled) return;
-
-      // Tension drone modulation
-      if (this.droneGain) {
-        const target = 0.035 + panicLevel * 0.085;
-        this.droneGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.15);
-      }
-
-      // Proximity Heartbeat
-      if (panicLevel > 0.22) {
-        this.heartbeatTimer -= dt;
-        if (this.heartbeatTimer <= 0) {
-          this.heartbeat(panicLevel);
-          this.heartbeatTimer = Math.max(0.38, 1.25 - panicLevel * 0.85);
-        }
-      }
-
-      // Reverse Heist Alarm Siren
-      if (heistActive) {
-        this.sirenTimer -= dt;
-        if (this.sirenTimer <= 0) {
-          this.sirenBlip();
-          this.sirenTimer = 1.4;
-        }
-      }
+      this.tone(520, 0.05, 'triangle', 0.1, 680);
     }
   };
 
