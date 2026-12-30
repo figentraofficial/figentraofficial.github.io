@@ -5,7 +5,6 @@ window.CHAKRA = window.CHAKRA || {};
 
   const $ = (id) => document.getElementById(id);
 
-  // UTF-8 safe Base64 helpers (Hindi + English names dono bina error ke encode/decode honge)
   function toBase64(str) {
     const bytes = new TextEncoder().encode(str);
     let bin = '';
@@ -25,7 +24,6 @@ window.CHAKRA = window.CHAKRA || {};
     panicStream: null,
     panicActive: false,
 
-    // Video Recorder State
     recording: false,
     mediaRecorder: null,
     recChunks: [],
@@ -33,7 +31,8 @@ window.CHAKRA = window.CHAKRA || {};
     recCtx: null,
     recRatio: C.Storage.data.recRatio || '16:9',
     pendingTrapSeed: null,
-    lastGeneratedSeed: null,
+    lastTrapUrl: '',
+    lastQrName: '',
 
     init() {
       this.bindViralEvents();
@@ -42,53 +41,60 @@ window.CHAKRA = window.CHAKRA || {};
       this.checkIncomingTrapLink();
     },
 
-    /* ==================== 1. INCOMING WHATSAPP BASE64 TRAP LINK ==================== */
+    buildChallengeUrl(rawName) {
+      const cleanName = (rawName || 'WARRIOR').trim().slice(0, 14);
+      const payload = {
+        n: cleanName,
+        s: C.Game.selectedSeasonId,
+        l: C.Game.selectedLocId
+      };
+      const base = window.location.origin + window.location.pathname;
+      return {
+        name: cleanName,
+        seed: 'QR-' + cleanName.toUpperCase(),
+        url: `${base}?trap=${toBase64(JSON.stringify(payload))}`
+      };
+    },
+
+    /* ==================== 1. AUTO-LOAD SCANNED QR / WHATSAPP TRAP LINK ==================== */
     checkIncomingTrapLink() {
       const params = new URLSearchParams(window.location.search);
       const trapRaw = params.get('trap');
       if (!trapRaw) return;
 
       try {
-        const payload = JSON.parse(fromBase64(trapRaw));
-        if (payload && payload.seed) {
-          this.pendingTrapSeed = String(payload.seed);
-          if (payload.s && C.SEASONS.some((x) => x.id === payload.s)) {
-            C.Game.selectedSeasonId = payload.s;
-          }
-          if (payload.l && C.LOCATIONS.some((x) => x.id === payload.l)) {
-            C.Game.selectedLocId = payload.l;
-          }
-          C.Game.renderLobby();
-          if ($('qrSeedInput')) $('qrSeedInput').value = this.pendingTrapSeed;
+        const p = JSON.parse(fromBase64(trapRaw));
+        if (!p) return;
+        const name = p.n || p.by || 'Friend';
+        this.pendingTrapSeed = p.seed || ('QR-' + String(name).toUpperCase());
+        if (p.s && C.SEASONS.some((x) => x.id === p.s)) C.Game.selectedSeasonId = p.s;
+        if (p.l && C.LOCATIONS.some((x) => x.id === p.l)) C.Game.selectedLocId = p.l;
+        C.Game.renderLobby();
+        if ($('qrSeedInput')) $('qrSeedInput').value = name;
 
-          const fromTxt = payload.by ? ` from ${payload.by}` : '';
-          C.Game.showAlert(`🔗 Trap Chakravyuh${fromTxt} Ready! Tap ENTER to Survive!`);
-
-          // Override Endless button once so tapping Play enters the exact Trap Maze
-          const playBtn = $('btnPlayEndless');
-          if (playBtn) {
-            playBtn.textContent = '🔥 ACCEPT TRAP CHAKRAVYUH';
+        C.Game.showAlert(`🔥 ${name}'s 3D Battle Zone Loaded! Tap ENTER!`);
+        const playBtn = $('btnPlayEndless');
+        if (playBtn) {
+          playBtn.textContent = `🔥 ACCEPT ${String(name).toUpperCase()}'S BATTLE`;
+          playBtn.onclick = () => {
+            C.Audio.uiClick();
+            const seed = this.pendingTrapSeed;
+            this.pendingTrapSeed = null;
+            playBtn.textContent = C.Game.t('playBtn');
             playBtn.onclick = () => {
               C.Audio.uiClick();
-              const seedToRun = this.pendingTrapSeed;
-              this.pendingTrapSeed = null;
-              playBtn.textContent = C.Game.t('playBtn');
-              playBtn.onclick = () => {
-                C.Audio.uiClick();
-                C.Game.startNewRun({ seed: 'ENDLESS-' + Date.now(), mode: 'endless' });
-              };
-              C.Game.startNewRun({ seed: seedToRun, mode: 'trap' });
+              C.Game.startNewRun({ seed: 'BATTLE-' + Date.now(), mode: 'open' });
             };
-          }
+            C.Game.startNewRun({ seed, mode: 'trap' });
+          };
         }
-      } catch (e) {
-        // Ignore malformed trap param
-      }
+      } catch (e) {}
     },
 
-    /* ==================== 2. NAME-TO-QR MAZE & WHATSAPP TRAP LINK ==================== */
+    /* ==================== 2. PRO REAL SCANNABLE QR POSTER GENERATOR ==================== */
     bindViralEvents() {
       const btnGen = $('btnGenQrMaze');
+      const btnDl = $('btnDownloadQr');
       const btnShare = $('btnShareTrap');
       const btn916 = $('btnRecFormat916');
       const btn169 = $('btnRecFormat169');
@@ -96,57 +102,68 @@ window.CHAKRA = window.CHAKRA || {};
       if (btnGen) {
         btnGen.onclick = () => {
           C.Audio.uiClick();
-          const rawName = ($('qrSeedInput').value || '').trim() || 'VARNOVYA';
-          const seed = 'QR-' + rawName.toUpperCase().slice(0, 20);
+          const raw = ($('qrSeedInput').value || '').trim() || 'VARNOVYA';
+          const info = this.buildChallengeUrl(raw);
 
-          // First click draws the unique Maze-QR glyph; second click launches that exact 3D maze
-          if (this.lastGeneratedSeed === seed && $('qrCanvas').style.display === 'block') {
+          // Second tap enters this exact challenge zone directly
+          if (this.lastQrName === info.name && $('qrCanvas').style.display === 'block') {
             window.closeAllModals();
-            C.Game.startNewRun({ seed, mode: 'qr' });
+            C.Game.startNewRun({ seed: info.seed, mode: 'qr' });
             return;
           }
 
-          this.lastGeneratedSeed = seed;
-          this.drawSeedQrCanvas(seed, rawName);
-          btnGen.textContent = '▶ Enter This QR Maze';
-          C.Game.showAlert('QR Maze Ready! Tap again to Enter 3D World');
+          this.lastQrName = info.name;
+          this.lastTrapUrl = info.url;
+          this.renderProScannableQrCard(info.url, info.name);
+          if (btnDl) btnDl.classList.remove('hidden');
+          btnGen.textContent = '▶ Enter This Zone';
+          C.Game.showAlert('✅ Pro Scannable QR Ready! Scan or Save Card!');
         };
       }
 
       if ($('qrSeedInput')) {
         $('qrSeedInput').addEventListener('input', () => {
-          this.lastGeneratedSeed = null;
-          if (btnGen) btnGen.textContent = 'Generate QR & Play';
+          this.lastQrName = '';
+          if (btnGen) btnGen.textContent = '⚡ Generate Pro QR';
         });
+      }
+
+      if (btnDl) {
+        btnDl.onclick = () => {
+          C.Audio.uiClick();
+          const canvas = $('qrCanvas');
+          if (!canvas || canvas.style.display === 'none') return;
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = `varnovya-chakravyuh-qr-${(this.lastQrName || 'battle').toLowerCase()}.png`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => document.body.removeChild(a), 300);
+          C.Game.showAlert('🖼 Pro QR Poster Saved to Gallery!');
+        };
       }
 
       if (btnShare) {
         btnShare.onclick = async () => {
           C.Audio.uiClick();
-          const rawName = ($('qrSeedInput').value || '').trim() || 'Shadow';
-          const seed = 'TRAP-' + rawName.toUpperCase().slice(0, 16) + '-' + (Date.now() % 1000);
-          this.drawSeedQrCanvas(seed, rawName);
+          const raw = ($('qrSeedInput').value || '').trim() || 'Warrior';
+          const info = this.buildChallengeUrl(raw);
+          this.lastQrName = info.name;
+          this.lastTrapUrl = info.url;
+          this.renderProScannableQrCard(info.url, info.name);
+          if (btnDl) btnDl.classList.remove('hidden');
 
-          const payload = {
-            seed,
-            s: C.Game.selectedSeasonId,
-            l: C.Game.selectedLocId,
-            by: rawName.slice(0, 18)
-          };
-          const baseUrl = window.location.origin + window.location.pathname;
-          const trapUrl = `${baseUrl}?trap=${toBase64(JSON.stringify(payload))}`;
-          const msg = `🌀 I locked you inside my 3D *Varnovya: Chakravyuh* Trap (${rawName})! Can you escape White Jinn Merc?\n${trapUrl}`;
+          const msg = `⚔️ I challenged you in *Varnovya: Chakravyuh 3D* (${info.name}'s Open World)! Defeat the Mega Boss & claim White Jinn Merc's Gift:\n${info.url}`;
 
           if (navigator.share) {
             try {
-              await navigator.share({ title: 'Varnovya: Chakravyuh Trap', text: msg, url: trapUrl });
+              await navigator.share({ title: 'Varnovya: Chakravyuh 3D Challenge', text: msg, url: info.url });
               return;
             } catch (e) {}
           }
-
           try {
             await navigator.clipboard.writeText(msg);
-            C.Game.showAlert('📲 WhatsApp Trap Link Copied! Paste in WhatsApp!');
+            C.Game.showAlert('📲 Challenge Link Copied! Paste in WhatsApp!');
           } catch (e) {
             window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
           }
@@ -182,63 +199,96 @@ window.CHAKRA = window.CHAKRA || {};
       b169.className = 'btn ' + (this.recRatio === '16:9' ? 'btn-cyan' : 'btn-ghost');
     },
 
-    drawSeedQrCanvas(seed, label) {
+    renderProScannableQrCard(url, label) {
       const canvas = $('qrCanvas');
       if (!canvas) return;
       canvas.style.display = 'block';
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      const cells = 21;
-      const pad = 12;
-      const cellPx = (w - pad * 2) / cells;
-      const rng = C.createRNG(seed);
 
-      ctx.fillStyle = '#ffffff';
+      // 1. Luxury Dark-Gold Pro Gaming Card Background
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#0a1228');
+      bg.addColorStop(0.5, '#131d3d');
+      bg.addColorStop(1, '#060914');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Draw 3 standard finder patterns
-      const drawFinder = (gx, gy) => {
-        ctx.fillStyle = '#080c18';
-        ctx.fillRect(pad + gx * cellPx, pad + gy * cellPx, cellPx * 7, cellPx * 7);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(pad + (gx + 1) * cellPx, pad + (gy + 1) * cellPx, cellPx * 5, cellPx * 5);
-        ctx.fillStyle = '#080c18';
-        ctx.fillRect(pad + (gx + 2) * cellPx, pad + (gy + 2) * cellPx, cellPx * 3, cellPx * 3);
-      };
-      drawFinder(0, 0);
-      drawFinder(cells - 7, 0);
-      drawFinder(0, cells - 7);
+      // Outer Gold Border Frame
+      ctx.strokeStyle = '#f5c451';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
 
-      // Deterministic Maze-QR data modules derived from Name Seed
-      ctx.fillStyle = '#080c18';
-      for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-          const inTL = x < 8 && y < 8;
-          const inTR = x >= cells - 8 && y < 8;
-          const inBL = x < 8 && y >= cells - 8;
-          if (inTL || inTR || inBL) continue;
-          if (rng() > 0.48) {
-            ctx.fillRect(pad + x * cellPx, pad + y * cellPx, cellPx + 0.3, cellPx + 0.3);
+      // Header Branding
+      ctx.fillStyle = '#38e8ff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('OFFICIAL 3D BATTLE PASS • FREE WEB GAME', w / 2, 36);
+
+      ctx.fillStyle = '#f5c451';
+      ctx.font = '900 20px sans-serif';
+      ctx.fillText('VARNOVYA: CHAKRAVYUH', w / 2, 62);
+
+      // 2. Crisp White Quiet Zone Box for 100% Reliable Camera Scanning
+      const qrBoxSize = 230;
+      const qrX = (w - qrBoxSize) / 2;
+      const qrY = 78;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(qrX, qrY, qrBoxSize, qrBoxSize, 14);
+      ctx.fill();
+
+      // 3. Generate Real ISO Scannable QR Matrix
+      if (typeof window.qrcode === 'function') {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        const count = qr.getModuleCount();
+        const pad = 16;
+        const cell = (qrBoxSize - pad * 2) / count;
+
+        ctx.fillStyle = '#070b17';
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect(qrX + pad + c * cell, qrY + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+            }
+          }
+        }
+      } else {
+        // Offline Fallback Pattern
+        const rng = C.createRNG(url);
+        const cells = 21;
+        const pad = 16;
+        const cell = (qrBoxSize - pad * 2) / cells;
+        ctx.fillStyle = '#070b17';
+        for (let r = 0; r < cells; r++) {
+          for (let c = 0; c < cells; c++) {
+            if (rng() > 0.48) ctx.fillRect(qrX + pad + c * cell, qrY + pad + r * cell, cell, cell);
           }
         }
       }
 
-      // Gold center emblem
-      ctx.fillStyle = '#f5c451';
-      ctx.fillRect(w / 2 - 14, h / 2 - 14, 28, 28);
-      ctx.fillStyle = '#080c18';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('VC', w / 2, h / 2 + 4);
+      // 4. Footer Challenge Info
+      const loc = C.LOCATIONS.find((l) => l.id === C.Game.selectedLocId) || C.LOCATIONS[0];
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(`⚔ ${String(label).toUpperCase()}'S ZONE`, w / 2, 336);
 
-      // Seed caption strip
-      ctx.fillStyle = '#080c18';
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText(String(label || seed).slice(0, 22).toUpperCase(), w / 2, h - 2);
+      ctx.fillStyle = '#9aa7c7';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(loc.name.toUpperCase(), w / 2, 356);
+
+      ctx.fillStyle = '#2ee59d';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('📱 SCAN CAMERA TO ENTER INSTANTLY', w / 2, 384);
     },
 
-    /* ==================== 3. PANIC REACTION CAM (FRONT CAMERA PiP) ==================== */
+    /* ==================== 3. PANIC REACTION CAM ==================== */
     async togglePanicCam() {
       const box = $('panicCamBox');
       const vid = $('panicCamVideo');
@@ -278,7 +328,7 @@ window.CHAKRA = window.CHAKRA || {};
       }
     },
 
-    /* ==================== 4. 9:16 & 16:9 GAMEPLAY VIDEO RECORDER ==================== */
+    /* ==================== 4. 9:16 & 16:9 GAMEPLAY RECORDER ==================== */
     hookWorldRenderForRecording() {
       if (!C.World3D || typeof C.World3D.update !== 'function') return;
       const origUpdate = C.World3D.update.bind(C.World3D);
@@ -289,19 +339,15 @@ window.CHAKRA = window.CHAKRA || {};
     },
 
     toggleRecorder() {
-      if (this.recording) {
-        this.stopRecorder();
-      } else {
-        this.startRecorder();
-      }
+      if (this.recording) this.stopRecorder();
+      else this.startRecorder();
     },
 
     startRecorder() {
       if (typeof MediaRecorder === 'undefined') {
-        C.Game.showAlert('Video recording is not supported in this browser.');
+        C.Game.showAlert('Recording not supported in this browser.');
         return;
       }
-
       const isVert = this.recRatio === '9:16';
       this.recCanvas = document.createElement('canvas');
       this.recCanvas.width = isVert ? 720 : 1280;
@@ -312,37 +358,25 @@ window.CHAKRA = window.CHAKRA || {};
         C.Game.showAlert('Canvas captureStream unsupported.');
         return;
       }
-
       const stream = this.recCanvas.captureStream(30);
-      const mimeTypes = [
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm',
-        'video/mp4'
-      ];
-      let chosenMime = '';
-      for (const m of mimeTypes) {
-        if (MediaRecorder.isTypeSupported(m)) { chosenMime = m; break; }
+      const mimes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+      let chosen = '';
+      for (const m of mimes) {
+        if (MediaRecorder.isTypeSupported(m)) { chosen = m; break; }
       }
 
       try {
         this.recChunks = [];
-        this.mediaRecorder = new MediaRecorder(stream, chosenMime ? { mimeType: chosenMime } : undefined);
-        this.mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) this.recChunks.push(e.data);
-        };
-        this.mediaRecorder.onstop = () => this.saveRecordedClip(chosenMime);
+        this.mediaRecorder = new MediaRecorder(stream, chosen ? { mimeType: chosen } : undefined);
+        this.mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) this.recChunks.push(e.data); };
+        this.mediaRecorder.onstop = () => this.saveRecordedClip(chosen);
         this.mediaRecorder.start(250);
         this.recording = true;
-
         const btn = $('btnRec');
-        if (btn) {
-          btn.textContent = '⏹ STOP';
-          btn.classList.add('btn-danger');
-        }
+        if (btn) { btn.textContent = '⏹'; btn.classList.add('btn-danger'); }
         C.Game.showAlert(`⏺ Recording Started (${this.recRatio})`);
       } catch (e) {
-        C.Game.showAlert('Could not start recorder on this device.');
+        C.Game.showAlert('Could not start recorder.');
       }
     },
 
@@ -354,60 +388,43 @@ window.CHAKRA = window.CHAKRA || {};
 
       const sw = src.width || window.innerWidth;
       const sh = src.height || window.innerHeight;
-      const dw = dst.width;
-      const dh = dst.height;
-
-      // Center-crop / cover fit 3D WebGL frame cleanly into 9:16 or 16:9
+      const dw = dst.width, dh = dst.height;
       const scale = Math.max(dw / sw, dh / sh);
-      const drawW = sw * scale;
-      const drawH = sh * scale;
-      const dx = (dw - drawW) / 2;
-      const dy = (dh - drawH) / 2;
+      const drawW = sw * scale, drawH = sh * scale;
 
       ctx.fillStyle = '#05070e';
       ctx.fillRect(0, 0, dw, dh);
-      ctx.drawImage(src, dx, dy, drawW, drawH);
+      ctx.drawImage(src, (dw - drawW) / 2, (dh - drawH) / 2, drawW, drawH);
 
-      // Composite Panic Reaction Cam PiP if enabled
       const vid = $('panicCamVideo');
       if (this.panicActive && vid && vid.readyState >= 2) {
-        const pipSize = Math.round(dw * 0.22);
-        const px = dw - pipSize - 24;
-        const py = 24;
+        const pip = Math.round(dw * 0.22);
+        const px = dw - pip - 24, py = 24;
         ctx.save();
         ctx.strokeStyle = '#ff3b5c';
         ctx.lineWidth = 4;
-        ctx.strokeRect(px, py, pipSize, pipSize);
-        ctx.translate(px + pipSize, py);
+        ctx.strokeRect(px, py, pip, pip);
+        ctx.translate(px + pip, py);
         ctx.scale(-1, 1);
-        ctx.drawImage(vid, 0, 0, pipSize, pipSize);
+        ctx.drawImage(vid, 0, 0, pip, pip);
         ctx.restore();
       }
 
-      // Clean Brand & Gate Watermark Bar
       const st = C.Game.state;
-      ctx.fillStyle = 'rgba(5, 8, 18, 0.68)';
-      ctx.fillRect(18, dh - 56, 360, 38);
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.72)';
+      ctx.fillRect(18, dh - 56, 390, 38);
       ctx.fillStyle = '#f5c451';
       ctx.font = 'bold 18px sans-serif';
-      const gTxt = st ? `GATE #${st.gate} • HP ${Math.round(st.hp)}` : 'CHAKRAVYUH';
-      ctx.fillText(`VARNOVYA: CHAKRAVYUH • ${gTxt}`, 30, dh - 31);
+      const txt = st ? `ZONE #${st.zone} • KILLS ${st.runKills} • HP ${Math.round(st.hp)}` : 'CHAKRAVYUH';
+      ctx.fillText(`VARNOVYA: CHAKRAVYUH • ${txt}`, 30, dh - 31);
     },
 
     stopRecorder() {
       if (!this.recording) return;
       this.recording = false;
-      try {
-        if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-          this.mediaRecorder.stop();
-        }
-      } catch (e) {}
-
+      try { if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') this.mediaRecorder.stop(); } catch (e) {}
       const btn = $('btnRec');
-      if (btn) {
-        btn.textContent = '⏺ REC';
-        btn.classList.remove('btn-danger');
-      }
+      if (btn) { btn.textContent = '⏺'; btn.classList.remove('btn-danger'); }
     },
 
     saveRecordedClip(mime) {
@@ -420,39 +437,29 @@ window.CHAKRA = window.CHAKRA || {};
       a.download = `varnovya-chakravyuh-${this.recRatio.replace(':', 'x')}-${Date.now()}.${ext}`;
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 1500);
+      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
       C.Game.showAlert('🎬 Gameplay Clip Saved!');
     },
 
     onGameOver() {
-      if (this.recording) {
-        setTimeout(() => this.stopRecorder(), 700);
-      }
+      if (this.recording) setTimeout(() => this.stopRecorder(), 600);
     },
 
-    /* ==================== 5. SHAREABLE NAVIGATOR DNA CARD ==================== */
+    /* ==================== 5. SHARE WARRIOR DNA CARD ==================== */
     async shareDna() {
       const s = C.Game.state;
       if (!s) return;
       const hero = C.CHARACTERS[s.heroId] || C.CHARACTERS.acp;
-      const rank = $('dnaRank') ? $('dnaRank').textContent : 'Shadow Runner';
-      const secs = Math.max(1, Math.round((performance.now() - s.startTime) / 1000));
-      const gameUrl = window.location.origin + window.location.pathname;
-      const text = `🌀 VARNOVYA: CHAKRAVYUH — Navigator DNA\n🏅 Rank: ${rank}\n🦸 Hero: ${hero.name}\n🚪 Gate Reached: #${s.gate}\n⏱ Survived: ${secs}s | 💎 Shards: +${s.runShards}\nPlay Free: ${gameUrl}`;
+      const rank = $('dnaRank') ? $('dnaRank').textContent : 'Open-World Warrior';
+      const url = window.location.origin + window.location.pathname;
+      const text = `⚔️ VARNOVYA: CHAKRAVYUH 3D — Warrior DNA\n🏅 Rank: ${rank}\n🦸 Hero: ${hero.name}\n🌍 Zone: #${s.zone} | ☠ Kills: ${s.runKills} | 🐢 Robot Lv ${s.robotPower}\nPlay Free: ${url}`;
 
       if (navigator.share) {
-        try {
-          await navigator.share({ title: 'Varnovya: Chakravyuh DNA Card', text, url: gameUrl });
-          return;
-        } catch (e) {}
+        try { await navigator.share({ title: 'Varnovya: Chakravyuh Warrior DNA', text, url }); return; } catch (e) {}
       }
-
       try {
         await navigator.clipboard.writeText(text);
-        C.Game.showAlert('📤 Navigator DNA Copied! Share Anywhere!');
+        C.Game.showAlert('📤 Warrior DNA Copied!');
       } catch (e) {
         window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
       }
