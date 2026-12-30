@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alex+Brush&family=Amatic+SC:wght@700&family=Anton&family=Bangers&family=Bebas+Neue&family=Black+Ops+One&family=Bungee&family=Caveat:wght@700&family=Cinzel:wght@700&family=Dancing+Script:wght@700&family=Great+Vibes&family=Lobster&family=Montserrat:wght@700;900&family=Orbitron:wght@700;900&family=Oswald:wght@600;700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:wght@700;900&family=Poppins:wght@600;800&family=Righteous&family=Rubik+Mono+One&family=Russo+One&family=Satisfy&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
 
   <!-- Figentra Cloud Assets Config (PNGs, Backgrounds, Posters, Shayari, Editable Templates) -->
-  <script src="./assets-config.js" defer></script>
+  <script src="./assets-config.js"></script>
   <!-- Lightweight On-Device PDF Export Library (Multi-page & Print-Ready PDF) -->
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
 
@@ -4478,20 +4478,110 @@
       showToast(`${count} photos aligned in row!`);
     };
 
-    /* ==================== CLOUD ASSETS LOADER (assets-config.js / SHEET / MANIFEST) ==================== */
-    async function loadCloudAssets() {
-      const cfg = window.FIGENTRA_ASSETS || window.ASSETS_CONFIG || null;
-      if (!cfg) return;
-      ['pngs','backgrounds','templates','posters','shayari'].forEach(k => {
-        if (Array.isArray(cfg[k])) state.cloudAssets[k] = cfg[k];
+    /* ==================== CLOUD ASSETS LOADER (assets-config.js / GOOGLE SHEET / MANIFEST) ==================== */
+    function parseSheetCsv(csv) {
+      const rows = [];
+      let cur = [], cell = '', q = false;
+      for (let i = 0; i < csv.length; i++) {
+        const ch = csv[i];
+        if (ch === '"') {
+          if (q && csv[i + 1] === '"') { cell += '"'; i++; }
+          else q = !q;
+        } else if (ch === ',' && !q) {
+          cur.push(cell); cell = '';
+        } else if ((ch === '\n' || ch === '\r') && !q) {
+          if (ch === '\r' && csv[i + 1] === '\n') i++;
+          cur.push(cell);
+          if (cur.some(x => x.trim())) rows.push(cur);
+          cur = []; cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+      if (cur.length || cell) { cur.push(cell); rows.push(cur); }
+      if (rows.length < 2) return [];
+      const hdr = rows[0].map(h => h.trim());
+      return rows.slice(1).map(r => {
+        const o = {};
+        hdr.forEach((h, idx) => { o[h] = (r[idx] || '').trim(); });
+        return o;
       });
+    }
+
+    async function loadCloudAssets() {
+      const cfg = window.INTRAGRAPHIC_CONFIG || window.FIGENTRA_ASSETS || window.ASSETS_CONFIG || null;
+      if (!cfg) return;
+
+      ['pngs','backgrounds','templates','posters','shayari'].forEach(k => {
+        if (Array.isArray(cfg[k]) && cfg[k].length) state.cloudAssets[k] = cfg[k];
+      });
+
+      const base = String(cfg.cdnBase || '').replace(/\/+$/, '');
+      const resolveUrl = (raw, folder) => {
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        if (/^(https?:|data:)/i.test(s)) return s;
+        const clean = s.replace(/^\/+/, '');
+        if (!base) return clean;
+        return clean.includes('/') ? `${base}/${clean}` : `${base}/${folder}/${clean}`;
+      };
+
+      const gviz = cfg.sheetGvizBase || (cfg.sheetId ? `https://docs.google.com/spreadsheets/d/${cfg.sheetId}/gviz/tq?tqx=out:csv&sheet=` : '');
+      if (gviz) {
+        const fetchTab = async tab => {
+          try {
+            const res = await fetch(gviz + encodeURIComponent(tab));
+            if (!res.ok) return [];
+            return parseSheetCsv(await res.text()).filter(r => String(r.Status || r.status || 'ON').toUpperCase() !== 'OFF');
+          } catch (_) { return []; }
+        };
+
+        const [pngRows, bgRows, tplRows] = await Promise.all([
+          fetchTab('IG_PNGs'),
+          fetchTab('IG_Backgrounds'),
+          fetchTab('IG_Templates')
+        ]);
+
+        if (pngRows.length) {
+          state.cloudAssets.pngs = pngRows.map(r => ({
+            name: r.Name || r.Title || 'PNG',
+            url: resolveUrl(r.FileURL || r.url || r.src, 'pngs')
+          })).filter(x => x.url);
+        }
+        if (bgRows.length) {
+          state.cloudAssets.backgrounds = bgRows.map(r => ({
+            name: r.Name || r.Title || 'BG',
+            url: resolveUrl(r.FileURL || r.url || r.src, 'backgrounds')
+          })).filter(x => x.url);
+        }
+        if (tplRows.length) {
+          state.cloudAssets.templates = tplRows.map(r => {
+            const fUrl = resolveUrl(r.FileURL || r.url || r.src, 'ig-templates');
+            const pUrl = resolveUrl(r.PreviewURL || r.thumb || '', 'ig-templates');
+            const isProj = /\.(plp|json|igproj)(\?|$)/i.test(fUrl);
+            return {
+              name: r.Title || r.Name || 'Template',
+              thumb: pUrl || (!isProj ? fUrl : ''),
+              projectUrl: isProj ? fUrl : '',
+              url: !isProj ? fUrl : ''
+            };
+          }).filter(x => x.projectUrl || x.url);
+        }
+      }
+
       if (cfg.manifestUrl) {
         try {
           const json = await (await fetch(cfg.manifestUrl)).json();
           ['pngs','backgrounds','templates','posters','shayari'].forEach(k => {
-            if (Array.isArray(json[k])) state.cloudAssets[k] = json[k];
+            if (Array.isArray(json[k]) && json[k].length) state.cloudAssets[k] = json[k];
           });
         } catch (_) {}
+      }
+
+      if (state.activeTool === 'stickers_panel' || state.activeTool === 'bg_free' || state.activeTool === 'templates_panel') {
+        const curTool = state.activeTool;
+        state.activeTool = null;
+        openToolTray(curTool);
       }
     }
 
