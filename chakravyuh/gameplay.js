@@ -5,7 +5,6 @@ window.CHAKRA = window.CHAKRA || {};
 
   const $ = (id) => document.getElementById(id);
 
-  /* ==================== GLOBAL MODAL HELPER ==================== */
   window.closeAllModals = function () {
     ['mercModal', 'sanctuaryModal', 'viralModal', 'endModal'].forEach((id) => {
       const el = $(id);
@@ -23,31 +22,30 @@ window.CHAKRA = window.CHAKRA || {};
     fpsFrames: 0,
     fpsAccum: 0,
 
-    // Lobby selection
+    // Lobby Selection
     selectedSeasonId: C.Storage.data.lastSeason || 'cdb',
     selectedHeroId: C.Storage.data.lastHero || 'acp',
-    selectedLocId: C.Storage.data.lastLoc || 'bureau_hq',
+    selectedLocId: C.Storage.data.lastLoc || 'primal_jungle',
     deferredInstallPrompt: null,
 
     // Active Run State
     state: null,
-    player: { x: 0, y: 1.65, z: 0, yaw: 0, pitch: 0, stepAccum: 0 },
+    player: { x: 0, y: 1.68, z: 0, yaw: 0, pitch: 0, bobPhase: 0 },
     input: {
-      fwd: 0, strafe: 0, sprint: false,
+      fwd: 0, strafe: 0, sprint: false, firing: false,
       keys: Object.create(null),
       joyId: null, joyOx: 0, joyOy: 0,
       lookId: null, lookLx: 0, lookLy: 0
     },
 
-    // Entities
-    stalkers: [],
-    statues: [],
-    companion: null,
-    turtleSprite: null,
-    explored: null,
+    // Active Entities
+    enemies: [],
+    boss: null,
+    robotSprite: null,
+    summonedBeast: null,
 
-    // Full Map Zoom/Pan
-    mapZoom: 1.4,
+    // Full Map Radar State
+    mapZoom: 1.15,
     mapPanX: 0,
     mapPanY: 0,
     mapPinchDist: 0,
@@ -69,18 +67,6 @@ window.CHAKRA = window.CHAKRA || {};
         C.Extras.init();
       }
 
-      // Check URL Trap / QR Seed (?seed=...&s=...&l=...)
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('seed')) {
-        const seed = params.get('seed');
-        const sId = params.get('s');
-        const lId = params.get('l');
-        if (sId && C.SEASONS.some((s) => s.id === sId)) this.selectedSeasonId = sId;
-        if (lId && C.LOCATIONS.some((l) => l.id === lId)) this.selectedLocId = lId;
-        this.renderLobby();
-        this.showAlert('🔗 Trap Chakravyuh Loaded: ' + seed);
-      }
-
       requestAnimationFrame((t) => this.loop(t));
     },
 
@@ -96,6 +82,9 @@ window.CHAKRA = window.CHAKRA || {};
       });
       $('btnLang').textContent = C.Storage.data.lang === 'hi' ? 'हिं / EN' : 'EN / हिं';
       $('btnSoundToggle').textContent = C.Audio.enabled ? '🔊 Audio: ON' : '🔇 Audio: OFF';
+      if (C.Audio.customName) {
+        $('customSongName').textContent = '🎵 ' + C.Audio.customName;
+      }
       this.renderSeasons();
       this.renderLocations();
     },
@@ -104,7 +93,8 @@ window.CHAKRA = window.CHAKRA || {};
       const d = C.Storage.data;
       $('statBestGate').textContent = d.bestGate || 0;
       $('statShards').textContent = d.shards || 0;
-      $('statScars').textContent = (d.scars || []).length;
+      if ($('statKills')) $('statKills').textContent = d.kills || 0;
+      if ($('statRobotLvl')) $('statRobotLvl').textContent = 'Lv ' + (1 + (d.upgrades.robot || 0));
     },
 
     /* ==================== LOBBY RENDERING ==================== */
@@ -155,7 +145,9 @@ window.CHAKRA = window.CHAKRA || {};
         const card = document.createElement('div');
         card.className = 'char-card' + (hid === this.selectedHeroId ? ' selected' : '');
         const imgId = 'thumb-' + hid;
+        const badge = ch.procedural ? '<span class="char-badge-new">NEW</span>' : '';
         card.innerHTML = `
+          ${badge}
           <img id="${imgId}" class="char-thumb" src="${C.CutoutLoader.getThumb(hid)}" alt="${ch.name}" />
           <div class="char-name">${ch.name}</div>
           <div class="char-role">${ch.role}</div>
@@ -169,15 +161,16 @@ window.CHAKRA = window.CHAKRA || {};
         };
         strip.appendChild(card);
 
-        // Async transparent cutout upgrade for lobby card
-        C.CutoutLoader.load(hid).then(() => {
-          const el = $(imgId);
-          if (el) el.src = C.CutoutLoader.getThumb(hid);
-        });
+        if (!ch.procedural) {
+          C.CutoutLoader.load(hid).then(() => {
+            const el = $(imgId);
+            if (el) el.src = C.CutoutLoader.getThumb(hid);
+          });
+        }
       });
 
       const activeHero = C.CHARACTERS[this.selectedHeroId];
-      $('selectedHeroLabel').textContent = activeHero ? `${activeHero.name} • Power: ${activeHero.powerLabel}` : '';
+      $('selectedHeroLabel').textContent = activeHero ? `${activeHero.name} • ${activeHero.powerLabel}` : '';
     },
 
     renderLocations() {
@@ -191,6 +184,9 @@ window.CHAKRA = window.CHAKRA || {};
         if (loc.id === this.selectedLocId) opt.selected = true;
         sel.appendChild(opt);
       });
+      if ($('locationCountBadge')) {
+        $('locationCountBadge').textContent = `${C.LOCATIONS.length} Open 3D Worlds`;
+      }
     },
 
     renderSanctuary() {
@@ -214,7 +210,7 @@ window.CHAKRA = window.CHAKRA || {};
         `;
         card.onclick = () => {
           if (maxed || C.Storage.data.shards < cost) return;
-          C.Audio.relic();
+          C.Audio.lootPickup();
           C.Storage.data.shards -= cost;
           C.Storage.data.upgrades[u.id] = lvl + 1;
           C.Storage.save();
@@ -225,7 +221,7 @@ window.CHAKRA = window.CHAKRA || {};
       });
     },
 
-    /* ==================== EVENT BINDINGS ==================== */
+    /* ==================== LOBBY & UI EVENTS ==================== */
     bindLobbyEvents() {
       $('btnLang').onclick = () => {
         C.Audio.uiClick();
@@ -238,6 +234,26 @@ window.CHAKRA = window.CHAKRA || {};
         C.Audio.setEnabled(!C.Audio.enabled);
         $('btnSoundToggle').textContent = C.Audio.enabled ? '🔊 Audio: ON' : '🔇 Audio: OFF';
       };
+
+      // Custom Song Picker (Lobby + Pause Modal)
+      const songInput = $('customSongInput');
+      const openSongPicker = () => {
+        C.Audio.uiClick();
+        if (songInput) songInput.click();
+      };
+      if ($('btnCustomSong')) $('btnCustomSong').onclick = openSongPicker;
+      if ($('btnPauseSong')) $('btnPauseSong').onclick = openSongPicker;
+      if (songInput) {
+        songInput.onchange = (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const name = C.Audio.loadCustomSong(file);
+          if (name) {
+            $('customSongName').textContent = '🎵 ' + name;
+            this.showAlert('🎵 Playing Song: ' + name);
+          }
+        };
+      }
 
       $('locationSelect').onchange = (e) => {
         this.selectedLocId = e.target.value;
@@ -270,13 +286,13 @@ window.CHAKRA = window.CHAKRA || {};
             await screen.orientation.lock(isLand ? 'portrait' : 'landscape');
           }
         } catch (e) {
-          this.showAlert('Rotate your phone freely — Portrait & Landscape both supported!');
+          this.showAlert('Rotate your phone freely — Portrait & Landscape supported!');
         }
       };
 
       $('btnPlayEndless').onclick = () => {
         C.Audio.uiClick();
-        this.startNewRun({ seed: 'ENDLESS-' + Date.now(), mode: 'endless' });
+        this.startNewRun({ seed: 'BATTLE-' + Date.now(), mode: 'open' });
       };
 
       $('btnDaily').onclick = () => {
@@ -284,7 +300,6 @@ window.CHAKRA = window.CHAKRA || {};
         this.startNewRun({ seed: C.getDailySeed(), mode: 'daily' });
       };
 
-      // PWA Install Prompt
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         this.deferredInstallPrompt = e;
@@ -298,36 +313,40 @@ window.CHAKRA = window.CHAKRA || {};
         $('btnInstall').classList.add('hidden');
       };
 
-      // Pause / End Modal Buttons
       $('btnPause').onclick = () => this.togglePause(true);
       $('btnResume').onclick = () => this.togglePause(false);
       $('btnRetry').onclick = () => {
         closeAllModals();
-        this.startNewRun({ seed: this.state ? this.state.baseSeed : ('ENDLESS-' + Date.now()), mode: this.state ? this.state.mode : 'endless' });
+        this.startNewRun({ seed: this.state ? this.state.baseSeed : ('BATTLE-' + Date.now()), mode: this.state ? this.state.mode : 'open' });
       };
       $('btnBackHome').onclick = () => this.returnHome();
 
-      // Panic Cam & Recorder hooks
-      $('btnPanicCam').onclick = () => {
-        if (C.Extras && C.Extras.togglePanicCam) C.Extras.togglePanicCam();
-      };
-      $('btnRec').onclick = () => {
-        if (C.Extras && C.Extras.toggleRecorder) C.Extras.toggleRecorder();
-      };
-      $('btnShareDna').onclick = () => {
-        if (C.Extras && C.Extras.shareDna) C.Extras.shareDna();
-      };
+      $('btnZoomIn').onclick = () => { C.World3D.adjustZoom(-8); this.showAlert('🔍 Zoom In'); };
+      $('btnZoomOut').onclick = () => { C.World3D.adjustZoom(8); this.showAlert('🔍 Zoom Out'); };
+
+      $('btnPanicCam').onclick = () => { if (C.Extras && C.Extras.togglePanicCam) C.Extras.togglePanicCam(); };
+      $('btnRec').onclick = () => { if (C.Extras && C.Extras.toggleRecorder) C.Extras.toggleRecorder(); };
+      $('btnShareDna').onclick = () => { if (C.Extras && C.Extras.shareDna) C.Extras.shareDna(); };
     },
 
+    /* ==================== PC + MOBILE DUAL-THUMB & COMBAT CONTROLS ==================== */
     bindControlEvents() {
-      // Keyboard (PC)
       window.addEventListener('keydown', (e) => {
         const k = e.code;
         this.input.keys[k] = true;
         if (!this.running) return;
+        if (k === 'Space') { e.preventDefault(); this.fireGun(); }
+        if (k === 'KeyR') this.performMelee();
+        if (k === 'KeyB') this.throwBomb();
+        if (k === 'KeyV') this.toggleRide();
         if (k === 'KeyE') this.triggerHeroPower();
-        if (k === 'KeyQ') this.togglePlayDead();
-        if (k === 'KeyF') this.triggerSonarPulse();
+        if (k === 'KeyF') this.triggerRadarPing();
+        if (k === 'KeyZ') C.World3D.adjustZoom(-8);
+        if (k === 'KeyX') C.World3D.adjustZoom(8);
+        if (k === 'Digit1') this.selectWeapon(0);
+        if (k === 'Digit2') this.selectWeapon(1);
+        if (k === 'Digit3') this.selectWeapon(2);
+        if (k === 'Digit4') this.selectWeapon(3);
         if (k === 'KeyM') this.toggleFullMap();
         if (k === 'Escape') this.togglePause(!this.paused);
       });
@@ -335,15 +354,18 @@ window.CHAKRA = window.CHAKRA || {};
         this.input.keys[e.code] = false;
       });
 
-      // PC Pointer Lock Mouse Look
       const canvas = $('gameCanvas');
-      canvas.addEventListener('click', () => {
-        if (this.running && !this.paused && window.matchMedia('(pointer: fine)').matches) {
-          if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-            canvas.requestPointerLock();
-          }
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      canvas.addEventListener('mousedown', (e) => {
+        if (!this.running || this.paused) return;
+        if (window.matchMedia('(pointer: fine)').matches && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+          canvas.requestPointerLock();
         }
+        if (e.button === 0) { this.input.firing = true; this.fireGun(); }
+        if (e.button === 2) this.performMelee();
       });
+      window.addEventListener('mouseup', () => { this.input.firing = false; });
+
       window.addEventListener('mousemove', (e) => {
         if (!this.running || this.paused) return;
         if (document.pointerLockElement === canvas) {
@@ -351,10 +373,10 @@ window.CHAKRA = window.CHAKRA || {};
         }
       });
 
-      // Mobile Left Virtual Joystick
+      // Mobile Left Joystick
       const joyZone = $('joyZone');
       const joyKnob = $('joyKnob');
-      const maxR = 42;
+      const maxR = 40;
 
       joyZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
@@ -369,9 +391,7 @@ window.CHAKRA = window.CHAKRA || {};
       joyZone.addEventListener('touchmove', (e) => {
         e.preventDefault();
         for (const t of e.changedTouches) {
-          if (t.identifier === this.input.joyId) {
-            this.updateJoy(t.clientX, t.clientY, joyKnob, maxR);
-          }
+          if (t.identifier === this.input.joyId) this.updateJoy(t.clientX, t.clientY, joyKnob, maxR);
         }
       }, { passive: false });
 
@@ -388,7 +408,7 @@ window.CHAKRA = window.CHAKRA || {};
       joyZone.addEventListener('touchend', endJoy);
       joyZone.addEventListener('touchcancel', endJoy);
 
-      // Mobile Right-Side Drag Camera Look
+      // Mobile Right Drag Aim
       const lookZone = $('lookZone');
       lookZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
@@ -406,7 +426,7 @@ window.CHAKRA = window.CHAKRA || {};
             const dy = t.clientY - this.input.lookLy;
             this.input.lookLx = t.clientX;
             this.input.lookLy = t.clientY;
-            this.rotateCamera(-dx * 0.0055, -dy * 0.0042);
+            this.rotateCamera(-dx * 0.0056, -dy * 0.0042);
           }
         }
       }, { passive: false });
@@ -419,26 +439,36 @@ window.CHAKRA = window.CHAKRA || {};
       lookZone.addEventListener('touchend', endLook);
       lookZone.addEventListener('touchcancel', endLook);
 
-      // Action Pad Buttons
+      // Hold-to-Sprint
       const btnSprint = $('btnSprint');
-      btnSprint.addEventListener('touchstart', (e) => { e.preventDefault(); this.input.sprint = true; btnSprint.classList.add('active-state'); }, { passive: false });
-      btnSprint.addEventListener('touchend', () => { this.input.sprint = false; btnSprint.classList.remove('active-state'); });
-      btnSprint.addEventListener('mousedown', () => { this.input.sprint = true; btnSprint.classList.add('active-state'); });
-      btnSprint.addEventListener('mouseup', () => { this.input.sprint = false; btnSprint.classList.remove('active-state'); });
+      btnSprint.addEventListener('pointerdown', (e) => { e.preventDefault(); this.input.sprint = true; btnSprint.classList.add('active-state'); });
+      const stopSprint = () => { this.input.sprint = false; btnSprint.classList.remove('active-state'); };
+      btnSprint.addEventListener('pointerup', stopSprint);
+      btnSprint.addEventListener('pointercancel', stopSprint);
+      btnSprint.addEventListener('pointerleave', stopSprint);
 
-      $('btnPower').onclick = () => this.triggerHeroPower();
-      $('btnPlayDead').onclick = () => this.togglePlayDead();
-      $('btnPulse').onclick = () => this.triggerSonarPulse();
+      // Hold-to-Fire Unlimited Gun
+      const btnShoot = $('btnShoot');
+      btnShoot.addEventListener('pointerdown', (e) => { e.preventDefault(); this.input.firing = true; this.fireGun(); });
+      const stopFire = () => { this.input.firing = false; };
+      btnShoot.addEventListener('pointerup', stopFire);
+      btnShoot.addEventListener('pointercancel', stopFire);
+      btnShoot.addEventListener('pointerleave', stopFire);
+
+      // Unlimited Side Combat Buttons
+      $('btnMelee').addEventListener('pointerdown', (e) => { e.preventDefault(); this.performMelee(); });
+      $('btnBomb').addEventListener('pointerdown', (e) => { e.preventDefault(); this.throwBomb(); });
+      $('btnWeaponCycle').addEventListener('pointerdown', (e) => { e.preventDefault(); this.cycleWeapon(); });
+      $('btnRide').addEventListener('pointerdown', (e) => { e.preventDefault(); this.toggleRide(); });
+      $('btnPower').addEventListener('pointerdown', (e) => { e.preventDefault(); this.triggerHeroPower(); });
+      $('btnPulse').addEventListener('pointerdown', (e) => { e.preventDefault(); this.triggerRadarPing(); });
     },
 
     updateJoy(cx, cy, knob, maxR) {
       let dx = cx - this.input.joyOx;
       let dy = cy - this.input.joyOy;
       const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        dx = (dx / dist) * maxR;
-        dy = (dy / dist) * maxR;
-      }
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       this.input.strafe = dx / maxR;
       this.input.fwd = -dy / maxR;
@@ -446,180 +476,265 @@ window.CHAKRA = window.CHAKRA || {};
 
     rotateCamera(dYaw, dPitch) {
       this.player.yaw += dYaw;
-      this.player.pitch = Math.max(-0.52, Math.min(0.52, this.player.pitch + dPitch));
-      // Track player turn habits for Habit-Learning Stalker
-      if (dYaw > 0.04) C.Storage.data.habits.leftTurns++;
-      else if (dYaw < -0.04) C.Storage.data.habits.rightTurns++;
+      this.player.pitch = Math.max(-0.56, Math.min(0.56, this.player.pitch + dPitch));
     },
 
-    /* ==================== START RUN & LOAD GATE ==================== */
+    /* ==================== START RUN & LOAD OPEN-WORLD ZONE ==================== */
     async startNewRun(opts = {}) {
       const hero = C.CHARACTERS[this.selectedHeroId] || C.CHARACTERS.acp;
       const upg = C.Storage.data.upgrades;
       const startLocIdx = Math.max(0, C.LOCATIONS.findIndex((l) => l.id === this.selectedLocId));
+      const rideDef = C.RIDES[this.selectedSeasonId] || C.RIDES.cdb;
 
       this.state = {
-        mode: opts.mode || 'endless',
-        baseSeed: opts.seed || ('ENDLESS-' + Date.now()),
+        mode: opts.mode || 'open',
+        baseSeed: opts.seed || ('BATTLE-' + Date.now()),
         seasonId: this.selectedSeasonId,
         heroId: hero.id,
-        gate: 1,
+        zone: 1,
         locIdx: startLocIdx,
-        hp: 100 + upg.armor * 20,
-        maxHp: 100 + upg.armor * 20,
+        hp: 120 + (upg.armor || 0) * 25,
+        maxHp: 120 + (upg.armor || 0) * 25,
+        shieldHp: 20,
         stamina: 100,
-        maxStamina: 100 + upg.stamina * 15,
-        staminaRegen: 16,
-        speedBonus: 0,
-        stealthBonus: upg.stealth * 0.1,
-        radarBoost: false,
-        wallSlow: false,
-        hasTurtle: false,
-        pulseCdMult: 1,
-        powerCdMult: 1,
-        pulseCd: 0,
-        pulseLight: 0,
+        maxStamina: 100,
+        fury: 0,
+        furyTimer: 0,
+        weaponIdx: 0,
+        dmgMult: (hero.dmgMod || 1) * (1 + (upg.weapon || 0) * 0.18),
+        multiShot: 1,
+        bombDmg: 95 + (upg.bomb || 0) * 25,
+        bombRadius: 7.5 + (upg.bomb || 0) * 0.7,
+        speedBonus: (upg.ride || 0) * 0.06,
+        robotPower: 1 + (upg.robot || 0),
+        robotFireTimer: 0,
+        riding: false,
+        meleeCd: 0,
+        fireCd: 0,
+        bombCd: 0,
         powerCd: 0,
-        cloakTimer: 0,
-        boostTimer: 0,
+        rapidTimer: 0,
         radarTimer: 0,
-        playDead: false,
-        relicsFound: 0,
-        relicsTotal: 3,
-        gateUnlocked: false,
-        heistActive: false,
-        heistTimer: 45,
-        wallShiftTimer: 22,
+        invuln: 0,
+        combo: 0,
+        comboTimer: 0,
+        runKills: 0,
         runShards: 0,
-        panic: 0,
-        startTime: performance.now(),
-        damageInvuln: 0,
-        mercOpen: false
+        zoneKills: 0,
+        zoneTarget: 8,
+        midGiftGiven: false,
+        bossSpawned: false,
+        bossDefeated: false,
+        mercOpen: false,
+        spawnTimer: 1.5,
+        startTime: performance.now()
       };
 
       $('powerLabel').textContent = hero.powerLabel;
+      $('rideLabel').textContent = rideDef.icon;
+      C.World3D.zoomOffset = 0;
+      C.World3D.applyZoom();
+      this.selectWeapon(0, true);
+
       $('homeScreen').classList.remove('active');
       closeAllModals();
-      await this.loadGate(1);
+      await this.loadZone(1);
     },
 
-    async loadGate(gateNum) {
+    async loadZone(zoneNum) {
       const s = this.state;
-      s.gate = gateNum;
-      s.gateUnlocked = false;
-      s.heistActive = false;
-      s.heistTimer = Math.max(32, 48 - gateNum);
-      s.relicsFound = 0;
-      s.playDead = false;
+      s.zone = zoneNum;
+      s.zoneKills = 0;
+      s.zoneTarget = Math.min(18, 7 + zoneNum * 2);
+      s.midGiftGiven = false;
+      s.bossSpawned = false;
+      s.bossDefeated = false;
       s.mercOpen = false;
-      s.wallShiftTimer = s.wallSlow ? 32 : 20;
+      s.spawnTimer = 1.0;
 
       const loc = C.LOCATIONS[s.locIdx % C.LOCATIONS.length];
-      const season = C.SEASONS.find((x) => x.id === s.seasonId) || C.SEASONS[0];
+      const hi = C.Storage.data.lang === 'hi';
 
       $('loadingOverlay').classList.add('active');
-      $('loadingText').textContent = `GATE #${gateNum} — ${C.Storage.data.lang === 'hi' ? loc.nameHi : loc.name}`;
+      $('loadingText').textContent = `ZONE #${zoneNum} — ${hi ? loc.nameHi : loc.name}`;
+      $('bossBarWrap').classList.remove('active');
 
-      // Build Maze & 3D World
-      const maze = C.MazeGenerator.generate(gateNum, s.baseSeed);
-      s.relicsTotal = maze.relics.length;
-      this.explored = Array.from({ length: maze.size }, () => new Uint8Array(maze.size));
+      C.World3D.buildOpenWorld(loc.id, s.baseSeed + '-Z' + zoneNum);
+      C.World3D.setRideVisual(s.seasonId, s.riding);
 
-      await C.World3D.buildWorld(maze, loc.id, C.Storage.data.upgrades.torch || 0);
-
-      // Place Player at Start
-      const startPos = C.World3D.cellToWorld(maze.start.gx, maze.start.gy);
-      this.player.x = startPos.x;
-      this.player.z = startPos.z;
-      this.player.y = 1.65;
-      this.player.yaw = -Math.PI * 0.75;
+      // Reset Player near center-south facing north across open world
+      this.player.x = 0;
+      this.player.z = 6;
+      this.player.y = s.riding ? 2.15 : 1.68;
+      this.player.yaw = 0;
       this.player.pitch = 0;
 
-      // Spawn Habit-Learning Stalkers
-      this.stalkers = [];
-      for (let i = 0; i < maze.stalkerSpawns.length; i++) {
-        const sp = maze.stalkerSpawns[i];
-        const sid = season.stalkers[i % season.stalkers.length];
-        const pos = C.World3D.cellToWorld(sp.gx, sp.gy);
-        const bb = await C.World3D.createCharacterBillboard(sid, pos.x, pos.z, {
-          auraColor: 0xff2b55,
-          emissive: 0x26080f,
-          emissiveIntensity: 0.45
-        });
-        this.stalkers.push({
-          id: sid,
-          x: pos.x,
-          z: pos.z,
-          bb,
-          speed: 3.05 + Math.min(2.2, gateNum * 0.18),
-          stunTimer: 0,
-          stepTimer: 0,
-          pathTimer: 0,
-          targetCell: null
-        });
-      }
+      this.enemies = [];
+      this.boss = null;
+      this.summonedBeast = null;
 
-      // Spawn Weeping Angel Statues
-      this.statues = [];
-      for (let i = 0; i < Math.min(1 + Math.floor(gateNum / 3), maze.statueSpawns.length); i++) {
-        const sp = maze.statueSpawns[i];
-        const pos = C.World3D.cellToWorld(sp.gx, sp.gy);
-        const bb = await C.World3D.createCharacterBillboard(season.statueId, pos.x, pos.z, {
-          auraColor: 0xf5c451,
-          emissive: 0x1a1a22,
-          emissiveIntensity: 0.35
-        });
-        this.statues.push({
-          x: pos.x,
-          z: pos.z,
-          bb,
-          speed: 4.5 + gateNum * 0.12,
-          frozen: false,
-          warnCooldown: 0
-        });
-      }
+      // Always spawn upgradable Robot-Turtle Combat Companion!
+      this.robotSprite = await C.World3D.createCharacterBillboard('turtle', 2.2, 5.2, {
+        auraColor: 0x38e8ff,
+        hover: true,
+        scale: 1.5
+      });
 
-      // Optional permanent Robot-Turtle companion if unlocked by Merc
-      this.turtleSprite = null;
-      if (s.hasTurtle) {
-        this.turtleSprite = await C.World3D.createCharacterBillboard('turtle', startPos.x + 1, startPos.z + 1, {
-          auraColor: 0x38e8ff,
-          hover: true,
-          scale: 1.45
-        });
+      // Spawn initial 360° wave of diverse villains
+      for (let i = 0; i < 5; i++) {
+        await this.spawnRandomVillain();
       }
-      this.companion = null;
 
       $('loadingOverlay').classList.remove('active');
       $('hud').classList.add('active');
-      $('hudGate').textContent = 'GATE #' + gateNum;
-      $('hudLocation').textContent = C.Storage.data.lang === 'hi' ? loc.nameHi : loc.name;
+      $('hudGate').textContent = 'ZONE #' + zoneNum;
+      $('hudLocation').textContent = hi ? loc.nameHi : loc.name;
       this.updateHud();
 
       this.running = true;
       this.paused = false;
-      this.showAlert(`Gate #${gateNum} • ${loc.name}`);
+      this.showAlert(`⚔ Zone #${zoneNum}: ${hi ? loc.nameHi : loc.name} — 360° Battle!`);
     },
 
-    /* ==================== SURVIVAL POWERS & PLAY-DEAD ==================== */
-    togglePlayDead() {
-      if (!this.running || this.paused) return;
-      const s = this.state;
-      s.playDead = !s.playDead;
-      $('btnPlayDead').classList.toggle('active-state', s.playDead);
-      if (s.playDead) C.Storage.data.habits.playDeads++;
-      this.showAlert(this.t(s.playDead ? 'playDeadOn' : 'playDeadOff'));
+    /* ==================== UNLIMITED WEAPONS, BOMBS, RIDE & POWERS ==================== */
+    selectWeapon(idx, silent) {
+      if (!this.state) return;
+      this.state.weaponIdx = idx % C.WEAPONS.length;
+      const w = C.WEAPONS[this.state.weaponIdx];
+      $('meleeIco').textContent = w.icon;
+      $('weaponBanner').textContent = `${w.icon} ${C.Storage.data.lang === 'hi' ? w.nameHi : w.name} • ∞ FREE`;
+      C.World3D.setHandWeapon(w.id);
+      if (!silent) C.Audio.uiClick();
     },
 
-    triggerSonarPulse() {
+    cycleWeapon() {
+      if (!this.state) return;
+      this.selectWeapon((this.state.weaponIdx + 1) % C.WEAPONS.length);
+    },
+
+    toggleRide() {
       if (!this.running || this.paused) return;
       const s = this.state;
-      if (s.pulseCd > 0) return;
-      s.pulseCd = 6.5 * s.pulseCdMult;
-      s.pulseLight = 1.0;
-      s.radarTimer = Math.max(s.radarTimer, 4.5);
-      C.Audio.pulse();
-      this.showAlert('🔦 Sonar Pulse Active — Stalkers & Relics Revealed');
+      s.riding = !s.riding;
+      C.World3D.setRideVisual(s.seasonId, s.riding);
+      $('btnRide').classList.toggle('active-state', s.riding);
+      C.Audio.rideToggle(s.riding);
+      this.showAlert(this.t(s.riding ? 'rideOn' : 'rideOff'));
+    },
+
+    performMelee() {
+      if (!this.running || this.paused) return;
+      const s = this.state;
+      if (s.meleeCd > 0) return;
+
+      const w = C.WEAPONS[s.weaponIdx];
+      const furyMult = s.furyTimer > 0 ? 1.85 : 1.0;
+      s.meleeCd = w.cooldown * (s.furyTimer > 0 ? 0.65 : 1.0);
+
+      C.World3D.triggerSwing();
+      C.Audio.meleeSwing(w.id);
+
+      const lookX = -Math.sin(this.player.yaw);
+      const lookZ = -Math.cos(this.player.yaw);
+      let hitAny = false;
+
+      // Check all enemies in wide cleave arc in front of Hero
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const en = this.enemies[i];
+        const dx = en.x - this.player.x;
+        const dz = en.z - this.player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= w.range + (en.isBoss ? 1.5 : 0.4)) {
+          const dot = dist > 0.01 ? (dx * lookX + dz * lookZ) / dist : 1;
+          if (dot > (1 - w.cleave) || dist < 2.1) {
+            const dmg = Math.round(w.damage * s.dmgMult * furyMult);
+            this.damageEnemy(en, dmg, w.knockback, true);
+            hitAny = true;
+          }
+        }
+      }
+
+      if (hitAny) {
+        C.World3D.triggerShake(0.18, 0.14);
+      }
+    },
+
+    fireGun() {
+      if (!this.running || this.paused) return;
+      const s = this.state;
+      if (s.fireCd > 0) return;
+
+      const isSuper = s.furyTimer > 0 || s.rapidTimer > 0;
+      s.fireCd = isSuper ? 0.11 : 0.19;
+      C.World3D.triggerRecoil();
+      C.Audio.gunShot(s.multiShot);
+
+      // Forward direction from camera (yaw + pitch)
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(C.World3D.camera.quaternion).normalize();
+
+      // Gentle auto-aim assist toward closest enemy near crosshair
+      let bestTarget = null, bestDot = 0.88;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
+        const toE = new THREE.Vector3(en.x - this.player.x, (en.flying ? 2.4 : 1.5) - this.player.y, en.z - this.player.z);
+        const d = toE.length();
+        if (d < 46) {
+          toE.normalize();
+          const dot = dir.dot(toE);
+          if (dot > bestDot) { bestDot = dot; bestTarget = toE; }
+        }
+      }
+      if (bestTarget) dir.lerp(bestTarget, 0.55).normalize();
+
+      const count = s.multiShot + (isSuper ? 1 : 0);
+      const dmg = Math.round(26 * s.dmgMult * (s.furyTimer > 0 ? 1.85 : 1));
+      const speed = 44;
+
+      for (let i = 0; i < count; i++) {
+        const spread = (i - (count - 1) / 2) * 0.065;
+        const shotDir = dir.clone();
+        shotDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
+        C.World3D.spawnProjectile(
+          this.player.x + shotDir.x * 0.8,
+          this.player.y - 0.12 + shotDir.y * 0.5,
+          this.player.z + shotDir.z * 0.8,
+          shotDir.x * speed, shotDir.y * speed, shotDir.z * speed,
+          isSuper ? 0xf5c451 : 0x38e8ff,
+          false, false, dmg, 0
+        );
+      }
+    },
+
+    throwBomb() {
+      if (!this.running || this.paused) return;
+      const s = this.state;
+      if (s.bombCd > 0) return;
+
+      s.bombCd = s.furyTimer > 0 ? 0.65 : 1.25; // Always free & unlimited!
+      C.World3D.triggerSwing();
+      C.Audio.bombThrow();
+
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(C.World3D.camera.quaternion).normalize();
+      const speed = 24;
+      const dmg = Math.round(s.bombDmg * s.dmgMult * (s.furyTimer > 0 ? 1.65 : 1));
+
+      C.World3D.spawnProjectile(
+        this.player.x + dir.x * 0.8,
+        this.player.y,
+        this.player.z + dir.z * 0.8,
+        dir.x * speed,
+        Math.max(4.5, dir.y * speed + 6.5),
+        dir.z * speed,
+        0xff3b5c,
+        false, true, dmg, s.bombRadius
+      );
+    },
+
+    triggerRadarPing() {
+      if (!this.running || this.paused) return;
+      this.state.radarTimer = 8;
+      C.Audio.radarPulse();
+      this.showAlert(this.t('radarPing'));
     },
 
     async triggerHeroPower() {
@@ -628,97 +743,232 @@ window.CHAKRA = window.CHAKRA || {};
       if (s.powerCd > 0) return;
 
       const hero = C.CHARACTERS[s.heroId] || C.CHARACTERS.acp;
-      s.powerCd = 14 * s.powerCdMult;
+      s.powerCd = 8.5; // Fast recharge, completely free!
       C.Audio.power();
       this.showAlert(`${hero.name}: ${this.t('powerReady')}`);
 
       const type = hero.powerType;
-      if (type === 'radar') {
-        s.radarTimer = 10;
-      } else if (type === 'cloak') {
-        s.cloakTimer = 6.5;
-      } else if (type === 'boost') {
-        s.boostTimer = 6.5;
-        s.stamina = s.maxStamina;
-      } else if (type === 'heal') {
-        s.hp = Math.min(s.maxHp, s.hp + 45);
-        s.panic = Math.max(0, s.panic - 0.5);
-      } else if (type === 'stun') {
-        this.stunNearbyStalkers(14, 5.5);
-      } else if (type.startsWith('beast_')) {
-        const beastId = type.replace('beast_', '');
-        this.stunNearbyStalkers(15, 6.0);
-        s.radarTimer = Math.max(s.radarTimer, 6.5);
-        if (this.companion && this.companion.bb) {
-          this.companion.bb.group.visible = false;
+      if (type === 'heal') {
+        s.hp = Math.min(s.maxHp, s.hp + 70);
+        s.shieldHp = Math.min(120, s.shieldHp + 40);
+        this.spawnDamagePop(window.innerWidth * 0.5, window.innerHeight * 0.45, '+70 HP', 'heal');
+      } else if (type === 'shield') {
+        s.shieldHp = Math.min(150, s.shieldHp + 90);
+        this.aoeBlast(this.player.x, this.player.z, 10, Math.round(70 * s.dmgMult), 0x38e8ff);
+      } else if (type === 'rapidfire') {
+        s.rapidTimer = 7;
+      } else if (type === 'fury') {
+        s.fury = 100;
+        this.activateFury();
+      } else if (type === 'airstrike') {
+        // Drop 4 explosive strikes around nearest enemies
+        for (let i = 0; i < 4; i++) {
+          const target = this.enemies[i % Math.max(1, this.enemies.length)];
+          const tx = target ? target.x : this.player.x + (Math.random() - 0.5) * 16;
+          const tz = target ? target.z : this.player.z + (Math.random() - 0.5) * 16;
+          setTimeout(() => {
+            if (this.running) this.aoeBlast(tx, tz, 8.5, Math.round(125 * s.dmgMult), 0xff5a36);
+          }, i * 160);
         }
-        const bb = await C.World3D.createCharacterBillboard(beastId, this.player.x, this.player.z, {
-          auraColor: 0xffa62b,
-          hover: beastId === 'pakshi' || beastId === 'turtle'
+      } else if (type === 'shockwave') {
+        this.aoeBlast(this.player.x, this.player.z, 15, Math.round(145 * s.dmgMult), 0xf5c451);
+      } else if (type.startsWith('beast_')) {
+        const bId = type.replace('beast_', '');
+        this.aoeBlast(this.player.x, this.player.z, 13, Math.round(115 * s.dmgMult), 0xff962e);
+        if (this.summonedBeast && this.summonedBeast.bb) this.summonedBeast.bb.group.visible = false;
+        const bb = await C.World3D.createCharacterBillboard(bId, this.player.x, this.player.z, {
+          auraColor: 0xff962e,
+          hover: bId === 'pakshi' || bId === 'turtle'
         });
-        this.companion = { bb, timer: 8.5, angle: 0 };
+        this.summonedBeast = { bb, timer: 11, fireTimer: 0.4, angle: 0 };
       }
     },
 
-    stunNearbyStalkers(radius, duration) {
-      this.stalkers.forEach((st) => {
-        if (Math.hypot(st.x - this.player.x, st.z - this.player.z) < radius) {
-          st.stunTimer = Math.max(st.stunTimer, duration);
+    activateFury() {
+      const s = this.state;
+      s.furyTimer = 10;
+      s.fury = 100;
+      C.Audio.furyActivate();
+      C.World3D.triggerShake(0.32, 0.25);
+      this.showAlert(this.t('furyOn'));
+    },
+
+    aoeBlast(x, z, radius, dmg, color) {
+      C.World3D.spawnExplosion(x, 0.8, z, radius, color || 0xff6b24);
+      C.Audio.bombExplode();
+      C.World3D.triggerShake(0.38, 0.28);
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const en = this.enemies[i];
+        if (Math.hypot(en.x - x, en.z - z) <= radius + (en.isBoss ? 1.8 : 0.6)) {
+          this.damageEnemy(en, dmg, 5.2, true);
         }
+      }
+    },
+
+    /* ==================== ENEMY & MEGA BOSS SPAWNING ==================== */
+    async spawnRandomVillain() {
+      const s = this.state;
+      const spec = C.VILLAINS[Math.floor(Math.random() * C.VILLAINS.length)];
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 22 + Math.random() * 24;
+      const x = Math.max(-55, Math.min(55, this.player.x + Math.cos(ang) * dist));
+      const z = Math.max(-55, Math.min(55, this.player.z + Math.sin(ang) * dist));
+
+      const hpScale = 1 + (s.zone - 1) * 0.22;
+      const vis = await C.World3D.createVillainVisual(spec, x, z, false);
+      this.enemies.push({
+        spec,
+        name: spec.name,
+        isBoss: false,
+        flying: !!spec.flying,
+        ranged: !!spec.ranged,
+        x, z,
+        hp: Math.round(spec.hp * hpScale),
+        maxHp: Math.round(spec.hp * hpScale),
+        speed: spec.speed + Math.min(1.6, s.zone * 0.12),
+        dmg: Math.round(spec.dmg * (1 + (s.zone - 1) * 0.1)),
+        range: spec.range,
+        attackCd: 1.0 + Math.random() * 0.8,
+        vis
       });
     },
 
-    /* ==================== BFS NEXT-STEP PATHFINDING (PURE MATH) ==================== */
-    getNextStepBFS(sx, sz, tx, tz) {
-      const maze = C.World3D.maze;
-      const cs = maze.cellSize;
-      const startX = Math.max(1, Math.min(maze.size - 2, Math.round(sx / cs)));
-      const startY = Math.max(1, Math.min(maze.size - 2, Math.round(sz / cs)));
-      const goalX = Math.max(1, Math.min(maze.size - 2, Math.round(tx / cs)));
-      const goalY = Math.max(1, Math.min(maze.size - 2, Math.round(tz / cs)));
-      if (startX === goalX && startY === goalY) return { x: tx, z: tz };
+    async spawnMegaBoss() {
+      const s = this.state;
+      s.bossSpawned = true;
+      const bossSpec = C.BOSSES[(s.zone - 1) % C.BOSSES.length];
+      const ang = this.player.yaw;
+      const x = Math.max(-48, Math.min(48, this.player.x - Math.sin(ang) * 26));
+      const z = Math.max(-48, Math.min(48, this.player.z - Math.cos(ang) * 26));
 
-      const size = maze.size;
-      const visited = new Uint8Array(size * size);
-      const parent = new Int32Array(size * size).fill(-1);
-      const q = [];
-      const startIdx = startY * size + startX;
-      const goalIdx = goalY * size + goalX;
-      q.push(startIdx);
-      visited[startIdx] = 1;
+      const hp = Math.round(bossSpec.hp * (1 + (s.zone - 1) * 0.28));
+      const vis = await C.World3D.createVillainVisual(bossSpec, x, z, true);
 
-      // Habit bias: prioritize turning side player prefers to cut them off
-      const preferLeft = (C.Storage.data.habits.leftTurns || 0) >= (C.Storage.data.habits.rightTurns || 0);
-      const dirs = preferLeft
-        ? [[-1, 0], [0, -1], [1, 0], [0, 1]]
-        : [[1, 0], [0, 1], [-1, 0], [0, -1]];
+      const bossObj = {
+        spec: bossSpec,
+        name: bossSpec.name,
+        isBoss: true,
+        flying: bossSpec.type === 'drone',
+        ranged: !!bossSpec.ranged,
+        x, z,
+        hp, maxHp: hp,
+        speed: bossSpec.speed + Math.min(1.4, s.zone * 0.1),
+        dmg: Math.round(bossSpec.dmg * (1 + (s.zone - 1) * 0.12)),
+        range: bossSpec.ranged ? 18 : 3.2,
+        attackCd: 1.2,
+        vis
+      };
+      this.enemies.push(bossObj);
+      this.boss = bossObj;
 
-      let head = 0;
-      let found = false;
-      while (head < q.length && head < 260) {
-        const cur = q[head++];
-        if (cur === goalIdx) { found = true; break; }
-        const cx = cur % size;
-        const cy = (cur - cx) / size;
-        for (const [dx, dy] of dirs) {
-          const nx = cx + dx, ny = cy + dy;
-          if (nx <= 0 || ny <= 0 || nx >= size - 1 || ny >= size - 1) continue;
-          if (maze.grid[ny][nx] === 1) continue;
-          const nIdx = ny * size + nx;
-          if (!visited[nIdx]) {
-            visited[nIdx] = 1;
-            parent[nIdx] = cur;
-            q.push(nIdx);
-          }
-        }
+      $('bossName').textContent = '☠ ' + bossSpec.name;
+      $('bossHpFill').style.width = '100%';
+      $('bossBarWrap').classList.add('active');
+      C.Audio.bossRoar();
+      C.World3D.triggerShake(0.45, 0.45);
+      this.showAlert(this.t('bossAlert'));
+    },
+
+    damageEnemy(en, dmg, knockback, isCrit) {
+      if (!en || en.hp <= 0) return;
+      en.hp -= dmg;
+      C.Audio.enemyHit(isCrit);
+
+      // Push enemy back on hit
+      if (knockback) {
+        const dx = en.x - this.player.x;
+        const dz = en.z - this.player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const pushed = C.World3D.resolveMove(en.x, en.z, en.x + (dx / d) * knockback * (en.isBoss ? 0.35 : 0.75), en.z + (dz / d) * knockback * (en.isBoss ? 0.35 : 0.75), 0.7);
+        en.x = pushed.x; en.z = pushed.z;
       }
 
-      if (!found) return { x: tx, z: tz };
-      let step = goalIdx;
-      while (parent[step] !== -1 && parent[step] !== startIdx) {
-        step = parent[step];
+      // Project enemy world position to screen for floating Damage Number
+      const pos3 = new THREE.Vector3(en.x, en.isBoss ? 3.2 : 2.1, en.z);
+      pos3.project(C.World3D.camera);
+      if (pos3.z < 1) {
+        const sx = (pos3.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-pos3.y * 0.5 + 0.5) * window.innerHeight;
+        this.spawnDamagePop(sx, sy, '-' + dmg + (isCrit && dmg >= 60 ? '!' : ''), isCrit && dmg >= 60 ? 'crit' : '');
       }
-      return { x: (step % size) * cs, z: Math.floor(step / size) * cs };
+
+      // Update 3D Health Bar
+      if (en.vis && en.vis.hpBar) {
+        en.vis.hpBar.fill.scale.x = Math.max(0.001, en.hp / en.maxHp);
+      }
+      if (en.isBoss) {
+        $('bossHpFill').style.width = `${Math.max(0, (en.hp / en.maxHp) * 100)}%`;
+      }
+
+      if (en.hp <= 0) {
+        this.killEnemy(en);
+      }
+    },
+
+    killEnemy(en) {
+      const s = this.state;
+      C.World3D.spawnExplosion(en.x, 1.2, en.z, en.isBoss ? 8 : 3.2, en.isBoss ? 0xf5c451 : 0xff4b6e);
+      C.Audio.enemyDeath();
+
+      if (en.vis && en.vis.group) C.World3D.worldGroup.remove(en.vis.group);
+      const idx = this.enemies.indexOf(en);
+      if (idx >= 0) this.enemies.splice(idx, 1);
+
+      // Update Combo, Fury & Stats
+      s.combo++;
+      s.comboTimer = 5.5;
+      s.runKills++;
+      s.zoneKills++;
+      s.runShards += en.isBoss ? 65 : 12;
+      C.Storage.data.kills = (C.Storage.data.kills || 0) + 1;
+
+      if (s.furyTimer <= 0) {
+        s.fury = Math.min(100, s.fury + (en.isBoss ? 50 : 18));
+        if (s.fury >= 100) this.activateFury();
+      }
+
+      // DROP UNIQUE POWER ORB ON EVERY SINGLE VILLAIN KILL!
+      const drop = C.LOOT_DROPS[Math.floor(Math.random() * C.LOOT_DROPS.length)];
+      C.World3D.spawnLootOrb(en.x, en.z, drop);
+
+      // Mid-Zone Surprise White Jinn Merc Gift!
+      if (!en.isBoss && !s.midGiftGiven && s.zoneKills >= Math.floor(s.zoneTarget / 2)) {
+        s.midGiftGiven = true;
+        setTimeout(() => {
+          if (this.running && !this.paused) this.openMercModal(false);
+        }, 450);
+      }
+
+      // Trigger Mega Boss when Wave quota completed
+      if (!en.isBoss && !s.bossSpawned && s.zoneKills >= s.zoneTarget) {
+        this.spawnMegaBoss();
+      }
+
+      // Mega Boss Defeated -> Spawn White Jinn Merc Portal for Next World!
+      if (en.isBoss) {
+        this.boss = null;
+        s.bossDefeated = true;
+        $('bossBarWrap').classList.remove('active');
+        this.showAlert(this.t('zoneClear'));
+        C.Audio.mercChime();
+        C.World3D.spawnMercPortal(en.x, en.z);
+        // Drop 2 extra bonus orbs
+        C.World3D.spawnLootOrb(en.x + 2, en.z, C.LOOT_DROPS[3]); // Robot Core Up
+        C.World3D.spawnLootOrb(en.x - 2, en.z, C.LOOT_DROPS[5]); // Heal
+      }
+    },
+
+    spawnDamagePop(x, y, text, cls) {
+      const layer = $('floatingDamageLayer');
+      if (!layer) return;
+      const el = document.createElement('div');
+      el.className = 'dmg-pop ' + (cls || '');
+      el.style.left = Math.max(20, Math.min(window.innerWidth - 20, x)) + 'px';
+      el.style.top = Math.max(30, Math.min(window.innerHeight - 30, y)) + 'px';
+      el.textContent = text;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 760);
     },
 
     /* ==================== MAIN 60 FPS GAME LOOP ==================== */
@@ -728,13 +978,11 @@ window.CHAKRA = window.CHAKRA || {};
       this.lastTime = now;
       this.elapsed += dt;
 
-      // FPS counter
       this.fpsFrames++;
       this.fpsAccum += dt;
       if (this.fpsAccum >= 0.6) {
-        const fps = Math.round(this.fpsFrames / this.fpsAccum);
         const fEl = $('hudFps');
-        if (fEl) fEl.textContent = fps + ' FPS';
+        if (fEl) fEl.textContent = Math.round(this.fpsFrames / this.fpsAccum) + ' FPS';
         this.fpsFrames = 0;
         this.fpsAccum = 0;
       }
@@ -742,8 +990,9 @@ window.CHAKRA = window.CHAKRA || {};
       if (!this.running || this.paused || !this.state) return;
 
       this.updatePlayer(dt);
-      this.updateEntities(dt);
-      this.updateWorldMechanics(dt);
+      this.updateProjectiles(dt);
+      this.updateEnemies(dt);
+      this.updateCompanionsAndPickups(dt);
       this.updateHud();
       this.drawMiniMap();
 
@@ -751,18 +1000,17 @@ window.CHAKRA = window.CHAKRA || {};
         this.drawFullMap();
       }
 
-      C.Audio.update(dt, this.state.panic, this.state.heistActive);
-      C.World3D.update(dt, this.elapsed, this.player, this.state.pulseLight);
+      C.World3D.update(dt, this.elapsed, this.player);
     },
 
     updatePlayer(dt) {
       const s = this.state;
       const hero = C.CHARACTERS[s.heroId] || C.CHARACTERS.acp;
+      const rideDef = C.RIDES[s.seasonId] || C.RIDES.cdb;
       const k = this.input.keys;
 
-      // Arrow keys look support on PC
-      if (k['ArrowLeft']) this.rotateCamera(2.1 * dt, 0);
-      if (k['ArrowRight']) this.rotateCamera(-2.1 * dt, 0);
+      if (k['ArrowLeft']) this.rotateCamera(2.2 * dt, 0);
+      if (k['ArrowRight']) this.rotateCamera(-2.2 * dt, 0);
 
       let fwd = this.input.fwd;
       let strafe = this.input.strafe;
@@ -770,51 +1018,40 @@ window.CHAKRA = window.CHAKRA || {};
       if (k['KeyS'] || k['ArrowDown']) fwd -= 1;
       if (k['KeyD']) strafe += 1;
       if (k['KeyA']) strafe -= 1;
-
       const mag = Math.hypot(fwd, strafe);
       if (mag > 1) { fwd /= mag; strafe /= mag; }
 
-      const wantSprint = (this.input.sprint || k['ShiftLeft'] || k['ShiftRight']) && mag > 0.15 && !s.playDead;
-      const isSprinting = wantSprint && s.stamina > 4;
+      const wantSprint = (this.input.sprint || k['ShiftLeft'] || k['ShiftRight']) && mag > 0.15;
+      const sprinting = wantSprint && (s.riding || s.stamina > 3);
 
-      if (s.playDead) {
-        fwd = 0;
-        strafe = 0;
-        s.stamina = Math.max(0, s.stamina - dt * 11);
-        if (s.stamina <= 1) {
-          s.playDead = false;
-          $('btnPlayDead').classList.remove('active-state');
-          this.showAlert('Out of Breath!');
-        }
-      } else if (isSprinting) {
-        s.stamina = Math.max(0, s.stamina - dt * 22);
+      // Riding automatically recharges hero stamina!
+      if (s.riding) {
+        s.stamina = Math.min(s.maxStamina, s.stamina + dt * 28);
+      } else if (sprinting) {
+        s.stamina = Math.max(0, s.stamina - dt * 18);
       } else {
-        s.stamina = Math.min(s.maxStamina, s.stamina + dt * s.staminaRegen);
+        s.stamina = Math.min(s.maxStamina, s.stamina + dt * 18);
       }
 
-      const baseSpeed = 4.9 * (hero.speedMod || 1) * (1 + s.speedBonus) * (s.boostTimer > 0 ? 1.45 : 1);
-      const speed = isSprinting ? baseSpeed * 1.48 : baseSpeed;
+      const baseSpd = 6.2 * (hero.speedMod || 1) * (1 + s.speedBonus) * (s.furyTimer > 0 ? 1.18 : 1);
+      const speed = s.riding ? baseSpd * rideDef.speedMult : (sprinting ? baseSpd * 1.48 : baseSpd);
 
       const sinY = Math.sin(this.player.yaw);
       const cosY = Math.cos(this.player.yaw);
       const dx = (-sinY * fwd + cosY * strafe) * speed * dt;
       const dz = (-cosY * fwd - sinY * strafe) * speed * dt;
 
-      const moved = C.World3D.resolveMove(this.player.x, this.player.z, this.player.x + dx, this.player.z + dz, 0.56);
+      const moved = C.World3D.resolveMove(this.player.x, this.player.z, this.player.x + dx, this.player.z + dz, 0.7);
       this.player.x = moved.x;
       this.player.z = moved.z;
 
-      // Smooth Camera Height (Play-Dead drop + Walk Bob)
-      const targetH = s.playDead ? 0.55 : 1.65;
-      let bob = 0;
-      if (mag > 0.15 && !s.playDead) {
-        this.player.stepAccum += dt * (isSprinting ? 11.5 : 7.8);
-        bob = Math.sin(this.player.stepAccum) * 0.065;
-        if (Math.sin(this.player.stepAccum) < -0.92 && Math.cos(this.player.stepAccum) > 0) {
-          C.Audio.footstep(isSprinting);
-        }
-      }
+      const targetH = s.riding ? 2.18 : 1.68;
       this.player.y += (targetH - this.player.y) * Math.min(1, dt * 8);
+      let bob = 0;
+      if (mag > 0.15) {
+        this.player.bobPhase += dt * (s.riding ? 14 : (sprinting ? 11 : 7.5));
+        bob = Math.sin(this.player.bobPhase) * (s.riding ? 0.03 : 0.06);
+      }
 
       const cam = C.World3D.camera;
       cam.position.set(this.player.x, this.player.y + bob, this.player.z);
@@ -822,249 +1059,309 @@ window.CHAKRA = window.CHAKRA || {};
       cam.rotation.y = this.player.yaw;
       cam.rotation.x = this.player.pitch;
 
-      // Mark explored cells for fog-of-war minimap
-      const cs = C.World3D.maze.cellSize;
-      const gx = Math.round(this.player.x / cs);
-      const gy = Math.round(this.player.z / cs);
-      for (let oy = -1; oy <= 1; oy++) {
-        for (let ox = -1; ox <= 1; ox++) {
-          const ex = gx + ox, ey = gy + oy;
-          if (this.explored[ey] && this.explored[ey][ex] !== undefined) {
-            this.explored[ey][ex] = 1;
-          }
-        }
-      }
+      // Hold-to-fire automatic weapon
+      if (this.input.firing || k['Space']) this.fireGun();
 
-      // Cooldown timers
-      if (s.pulseCd > 0) s.pulseCd = Math.max(0, s.pulseCd - dt);
-      if (s.pulseLight > 0) s.pulseLight = Math.max(0, s.pulseLight - dt * 0.55);
+      // Timers
+      if (s.meleeCd > 0) s.meleeCd = Math.max(0, s.meleeCd - dt);
+      if (s.fireCd > 0) s.fireCd = Math.max(0, s.fireCd - dt);
+      if (s.bombCd > 0) s.bombCd = Math.max(0, s.bombCd - dt);
       if (s.powerCd > 0) s.powerCd = Math.max(0, s.powerCd - dt);
-      if (s.cloakTimer > 0) s.cloakTimer = Math.max(0, s.cloakTimer - dt);
-      if (s.boostTimer > 0) s.boostTimer = Math.max(0, s.boostTimer - dt);
+      if (s.rapidTimer > 0) s.rapidTimer = Math.max(0, s.rapidTimer - dt);
       if (s.radarTimer > 0) s.radarTimer = Math.max(0, s.radarTimer - dt);
-      if (s.damageInvuln > 0) s.damageInvuln = Math.max(0, s.damageInvuln - dt);
+      if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+
+      if (s.comboTimer > 0) {
+        s.comboTimer -= dt;
+        if (s.comboTimer <= 0) s.combo = 0;
+      }
+
+      if (s.furyTimer > 0) {
+        s.furyTimer = Math.max(0, s.furyTimer - dt);
+        s.fury = (s.furyTimer / 10) * 100;
+      }
     },
 
-    updateEntities(dt) {
-      const s = this.state;
-      const hidden = s.playDead || s.cloakTimer > 0;
-      let nearestDist = 999;
+    updateProjectiles(dt) {
+      const list = C.World3D.projectiles;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.life -= dt;
+        if (p.isBomb) p.vy -= 18 * dt; // Gravity arc for thrown bombs
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.mesh.position.set(p.x, p.y, p.z);
 
-      // Forward look vector for Weeping Angel detection
-      const lookX = -Math.sin(this.player.yaw);
-      const lookZ = -Math.cos(this.player.yaw);
+        let remove = p.life <= 0;
 
-      // 1. Habit-Learning Stalkers
-      this.stalkers.forEach((st) => {
-        const dx = this.player.x - st.x;
-        const dz = this.player.z - st.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < nearestDist) nearestDist = dist;
-
-        if (st.stunTimer > 0) {
-          st.stunTimer -= dt;
-          st.bb.group.position.set(st.x, 0, st.z);
-          return;
-        }
-
-        const detectRange = (s.heistActive ? 45 : 22) * Math.max(0.45, 1 - s.stealthBonus);
-        const canSense = (!hidden && dist < detectRange) || dist < 2.2;
-
-        st.pathTimer -= dt;
-        if (st.pathTimer <= 0) {
-          st.pathTimer = 0.55;
-          if (canSense) {
-            st.targetCell = this.getNextStepBFS(st.x, st.z, this.player.x, this.player.z);
-          } else {
-            // Patrol nearby random walkable direction
-            const cs = C.World3D.maze.cellSize;
-            st.targetCell = { x: st.x + (Math.random() - 0.5) * cs * 3, z: st.z + (Math.random() - 0.5) * cs * 3 };
+        // Bomb hits ground -> BOOM!
+        if (p.isBomb && p.y <= 0.35) {
+          this.aoeBlast(p.x, p.z, p.blastRadius, p.dmg, 0xff5a36);
+          remove = true;
+        } else if (!p.isEnemy) {
+          // Player bullet / bomb vs Enemies
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const en = this.enemies[j];
+            const hitR = en.isBoss ? 2.4 : 1.35;
+            if (Math.hypot(p.x - en.x, p.z - en.z) < hitR && Math.abs(p.y - (en.flying ? 2.4 : 1.5)) < (en.isBoss ? 3.2 : 1.9)) {
+              if (p.isBomb) {
+                this.aoeBlast(p.x, p.z, p.blastRadius, p.dmg, 0xff5a36);
+              } else {
+                this.damageEnemy(en, p.dmg, 0.8, false);
+              }
+              remove = true;
+              break;
+            }
           }
-        }
-
-        if (st.targetCell) {
-          const tx = st.targetCell.x - st.x;
-          const tz = st.targetCell.z - st.z;
-          const tDist = Math.hypot(tx, tz) || 1;
-          const spd = st.speed * (s.heistActive ? 1.28 : 1) * (canSense ? 1 : 0.55);
-          const next = C.World3D.resolveMove(st.x, st.z, st.x + (tx / tDist) * spd * dt, st.z + (tz / tDist) * spd * dt, 0.5);
-          st.x = next.x;
-          st.z = next.z;
-        }
-
-        st.bb.group.position.set(st.x, 0, st.z);
-
-        // 3D Spatial Audio Footsteps (left/right ear panning)
-        st.stepTimer -= dt;
-        if (st.stepTimer <= 0 && dist < 20) {
-          st.stepTimer = 0.55;
-          const rightX = Math.cos(this.player.yaw);
-          const rightZ = -Math.sin(this.player.yaw);
-          const pan = ((st.x - this.player.x) * rightX + (st.z - this.player.z) * rightZ) / Math.max(1, dist);
-          C.Audio.spatialStalkerStep(pan, 1 - dist / 20);
-        }
-
-        // Contact Damage
-        if (dist < 1.35 && s.damageInvuln <= 0) {
-          this.damagePlayer(28, `${C.CHARACTERS[st.id].name} caught you!`);
-          st.stunTimer = 2.2;
-        }
-      });
-
-      // 2. Weeping Angel Statues (Freeze when player looks at them!)
-      this.statues.forEach((sa) => {
-        const vx = sa.x - this.player.x;
-        const vz = sa.z - this.player.z;
-        const dist = Math.hypot(vx, vz) || 1;
-        if (dist < nearestDist) nearestDist = dist;
-
-        const dot = (vx * lookX + vz * lookZ) / dist;
-        const inView = dot > 0.58 && dist < 26 && C.World3D.hasLineOfSight(this.player.x, this.player.z, sa.x, sa.z);
-
-        if (inView) {
-          if (!sa.frozen && dist < 12 && sa.warnCooldown <= 0) {
-            C.Audio.statueScare();
-            this.showAlert(this.t('statueWarn'));
-            sa.warnCooldown = 10;
-          }
-          sa.frozen = true;
         } else {
-          sa.frozen = false;
-          if (!hidden && dist < 24) {
-            const step = this.getNextStepBFS(sa.x, sa.z, this.player.x, this.player.z);
-            const tx = step.x - sa.x;
-            const tz = step.z - sa.z;
-            const td = Math.hypot(tx, tz) || 1;
-            const moved = C.World3D.resolveMove(sa.x, sa.z, sa.x + (tx / td) * sa.speed * dt, sa.z + (tz / td) * sa.speed * dt, 0.5);
-            sa.x = moved.x;
-            sa.z = moved.z;
+          // Enemy laser/plasma vs Player
+          if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < 1.15 && Math.abs(p.y - this.player.y) < 1.3) {
+            this.damagePlayer(p.dmg, 'Enemy Plasma Hit!');
+            remove = true;
           }
         }
-        if (sa.warnCooldown > 0) sa.warnCooldown -= dt;
-        sa.bb.group.position.set(sa.x, 0, sa.z);
 
-        if (dist < 1.3 && !sa.frozen && s.damageInvuln <= 0) {
-          this.damagePlayer(32, 'Stone Stalker struck while you looked away!');
-        }
-      });
-
-      // 3. Summoned Season Beast / Companion
-      if (this.companion) {
-        this.companion.timer -= dt;
-        this.companion.angle += dt * 2.6;
-        const cx = this.player.x + Math.cos(this.companion.angle) * 2.1;
-        const cz = this.player.z + Math.sin(this.companion.angle) * 2.1;
-        this.companion.bb.group.position.set(cx, 0, cz);
-        this.stunNearbyStalkers(5.5, 2.5);
-        if (this.companion.timer <= 0) {
-          this.companion.bb.group.visible = false;
-          this.companion = null;
+        if (remove) {
+          C.World3D.worldGroup.remove(p.mesh);
+          list.splice(i, 1);
         }
       }
-
-      // 4. Permanent Robot-Turtle Drone Companion
-      if (this.turtleSprite) {
-        const tx = this.player.x + Math.cos(this.elapsed * 1.9) * 1.85;
-        const tz = this.player.z + Math.sin(this.elapsed * 1.9) * 1.85;
-        this.turtleSprite.group.position.set(tx, 0, tz);
-        this.stalkers.forEach((st) => {
-          if (st.stunTimer <= 0 && Math.hypot(st.x - tx, st.z - tz) < 3.6) {
-            st.stunTimer = 3.2;
-            C.Audio.pulse();
-          }
-        });
-      }
-
-      // Panic & Crimson Vignette
-      const targetPanic = Math.max(0, Math.min(1, 1 - (nearestDist - 2) / 16));
-      s.panic += (targetPanic - s.panic) * Math.min(1, dt * 4);
-      $('dangerVignette').style.boxShadow = `inset 0 0 ${Math.round(60 + s.panic * 90)}px rgba(255, 24, 60, ${(s.panic * 0.55).toFixed(2)})`;
     },
 
-    updateWorldMechanics(dt) {
+    updateEnemies(dt) {
       const s = this.state;
-      const shardMult = 1 + (C.Storage.data.upgrades.shards || 0) * 0.25;
 
-      // 1. Collect Relics
-      C.World3D.relicMeshes.forEach((r) => {
-        if (!r.collected && Math.hypot(r.x - this.player.x, r.z - this.player.z) < 1.75) {
-          r.collected = true;
-          r.group.visible = false;
-          s.relicsFound++;
-          const gain = Math.round(15 * shardMult);
-          s.runShards += gain;
-          C.Audio.relic();
-          this.showAlert(`✨ Relic ${s.relicsFound}/${s.relicsTotal} (+${gain} Shards)`);
+      // Keep action lively until Boss appears
+      if (!s.bossSpawned && this.enemies.length < 6) {
+        s.spawnTimer -= dt;
+        if (s.spawnTimer <= 0) {
+          s.spawnTimer = 2.6;
+          this.spawnRandomVillain();
+        }
+      }
 
-          if (s.relicsFound >= s.relicsTotal && !s.gateUnlocked) {
-            s.gateUnlocked = true;
-            s.heistActive = true;
-            C.Audio.gateOpen();
-            this.showAlert(this.t('reverseHeist'));
+      // 360° Danger Edge Arrows Calculation
+      let showTop = false, showBot = false, showLeft = false, showRight = false;
+      const fwdX = -Math.sin(this.player.yaw);
+      const fwdZ = -Math.cos(this.player.yaw);
+      const rightX = Math.cos(this.player.yaw);
+      const rightZ = -Math.sin(this.player.yaw);
+      let nearestDanger = 999;
+
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
+        const dx = this.player.x - en.x;
+        const dz = this.player.z - en.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        if (dist < nearestDanger) nearestDanger = dist;
+
+        // Move toward player (stop slightly back if ranged)
+        const desired = en.ranged ? Math.min(en.range * 0.65, 11) : 1.5;
+        if (dist > desired) {
+          const next = C.World3D.resolveMove(en.x, en.z, en.x + (dx / dist) * en.speed * dt, en.z + (dz / dist) * en.speed * dt, 0.75);
+          en.x = next.x;
+          en.z = next.z;
+        }
+
+        // Update 3D position, rotation & rotor animation
+        const grp = en.vis.group;
+        grp.position.set(en.x, en.flying ? Math.sin(this.elapsed * 4 + i) * 0.35 : 0, en.z);
+        if (!en.vis.isBillboard) {
+          grp.rotation.y = Math.atan2(dx, dz);
+        }
+        if (grp.userData && grp.userData.rotor) {
+          grp.userData.rotor.rotation.z = this.elapsed * 9;
+        }
+        if (en.vis.hpBar) {
+          en.vis.hpBar.group.lookAt(C.World3D.camera.position);
+        }
+
+        // Enemy Attack (Melee or Ranged Plasma)
+        en.attackCd -= dt;
+        if (en.attackCd <= 0) {
+          if (en.ranged && dist <= en.range) {
+            en.attackCd = en.isBoss ? 1.45 : 2.3;
+            const aimX = dx / dist, aimZ = dz / dist;
+            const py = en.flying ? 2.4 : 1.75;
+            C.World3D.spawnProjectile(
+              en.x + aimX, py, en.z + aimZ,
+              aimX * 19, ((this.player.y - 0.15) - py) * (19 / dist), aimZ * 19,
+              en.spec.accent || 0xff3b5c, true, false, en.dmg, 0
+            );
+          } else if (dist <= (en.isBoss ? 3.0 : 2.2)) {
+            en.attackCd = 1.25;
+            this.damagePlayer(en.dmg, `${en.name} struck you!`);
           }
         }
-      });
 
-      // 2. Reverse Heist Countdown
-      if (s.heistActive) {
-        s.heistTimer -= dt;
-        if (s.heistTimer <= 0) {
-          this.damagePlayer(999, 'Reverse Heist Siren Expired — Chakravyuh Collapsed!');
-          return;
+        // Edge Danger Indicator for close threats behind/beside Hero
+        if (dist < 22) {
+          const rx = -dx / dist, rz = -dz / dist;
+          const dotFwd = rx * fwdX + rz * fwdZ;
+          const dotRight = rx * rightX + rz * rightZ;
+          if (dotFwd < 0.35) {
+            if (dotFwd < -0.5) showBot = true;
+            else if (dotRight > 0) showRight = true;
+            else showLeft = true;
+          } else if (dist < 7) {
+            showTop = true;
+          }
         }
       }
 
-      // 3. Shifting Chakravyuh Walls
-      s.wallShiftTimer -= dt;
-      if (s.wallShiftTimer <= 0) {
-        s.wallShiftTimer = s.wallSlow ? 32 : 20;
-        if (C.World3D.toggleShiftingWalls(this.player.x, this.player.z)) {
-          C.Audio.wallShift();
-          this.showAlert(this.t('wallShift'));
+      $('arrowTop').classList.toggle('show', showTop);
+      $('arrowBottom').classList.toggle('show', showBot);
+      $('arrowLeft').classList.toggle('show', showLeft);
+      $('arrowRight').classList.toggle('show', showRight);
+
+      // Vignette glow (Gold in Fury, Red when enemies close)
+      if (s.furyTimer > 0) {
+        $('dangerVignette').style.boxShadow = 'inset 0 0 95px rgba(245, 196, 81, 0.38)';
+      } else {
+        const threat = Math.max(0, Math.min(1, 1 - (nearestDanger - 2) / 12));
+        $('dangerVignette').style.boxShadow = `inset 0 0 90px rgba(255, 24, 60, ${(threat * 0.48).toFixed(2)})`;
+      }
+    },
+
+    updateCompanionsAndPickups(dt) {
+      const s = this.state;
+
+      // 1. Upgradable Robot-Turtle Companion (Orbits Hero & Auto-Fires Lasers!)
+      if (this.robotSprite) {
+        const ang = this.elapsed * 1.9;
+        const rx = this.player.x + Math.cos(ang) * 2.5;
+        const rz = this.player.z + Math.sin(ang) * 2.5;
+        this.robotSprite.group.position.set(rx, 0, rz);
+
+        s.robotFireTimer -= dt;
+        if (s.robotFireTimer <= 0 && this.enemies.length > 0) {
+          let target = null, minD = 26 + s.robotPower * 3;
+          for (const en of this.enemies) {
+            const d = Math.hypot(en.x - rx, en.z - rz);
+            if (d < minD) { minD = d; target = en; }
+          }
+          if (target) {
+            s.robotFireTimer = Math.max(0.28, 1.15 - s.robotPower * 0.12);
+            const dx = target.x - rx, dz = target.z - rz;
+            const d = Math.hypot(dx, dz) || 1;
+            const dmg = Math.round(18 + s.robotPower * 9);
+            C.Audio.robotLaser();
+            C.World3D.spawnProjectile(rx, 1.5, rz, (dx / d) * 38, ((target.flying ? 2.4 : 1.4) - 1.5) * (38 / d), (dz / d) * 38, 0x2ee59d, false, false, dmg, 0);
+          }
         }
       }
 
-      // 4. Reach Exit Gate & Meet White Jinn Merc
-      if (s.gateUnlocked && !s.mercOpen) {
-        const gPos = C.World3D.cellToWorld(C.World3D.maze.gate.gx, C.World3D.maze.gate.gy);
-        if (Math.hypot(gPos.x - this.player.x, gPos.z - this.player.z) < 2.3) {
-          this.openMercGateModal();
+      // 2. Summoned Season Beast (Jwaala / Pakshi / Bhaalu)
+      if (this.summonedBeast) {
+        const b = this.summonedBeast;
+        b.timer -= dt;
+        b.angle -= dt * 2.5;
+        const bx = this.player.x + Math.cos(b.angle) * 3.4;
+        const bz = this.player.z + Math.sin(b.angle) * 3.4;
+        b.bb.group.position.set(bx, 0, bz);
+        b.fireTimer -= dt;
+        if (b.fireTimer <= 0 && this.enemies.length > 0) {
+          b.fireTimer = 0.45;
+          const t = this.enemies[0];
+          const dx = t.x - bx, dz = t.z - bz, d = Math.hypot(dx, dz) || 1;
+          C.World3D.spawnProjectile(bx, 1.6, bz, (dx / d) * 36, 0, (dz / d) * 36, 0xff962e, false, false, Math.round(35 * s.dmgMult), 0);
+        }
+        if (b.timer <= 0) {
+          b.bb.group.visible = false;
+          this.summonedBeast = null;
+        }
+      }
+
+      // 3. Collect Villain Kill Loot Orbs (Magnetic pull when close!)
+      const hi = C.Storage.data.lang === 'hi';
+      for (let i = C.World3D.lootOrbs.length - 1; i >= 0; i--) {
+        const lo = C.World3D.lootOrbs[i];
+        if (lo.collected) continue;
+        const dx = this.player.x - lo.x, dz = this.player.z - lo.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 7.5 && d > 0.1) {
+          lo.x += (dx / d) * 14 * dt;
+          lo.z += (dz / d) * 14 * dt;
+          lo.grp.position.x = lo.x;
+          lo.grp.position.z = lo.z;
+        }
+        if (d < 1.8) {
+          lo.collected = true;
+          C.World3D.worldGroup.remove(lo.grp);
+          C.World3D.lootOrbs.splice(i, 1);
+          lo.lootDef.apply(s);
+          C.Audio.lootPickup();
+          this.showAlert(hi ? lo.lootDef.labelHi : lo.lootDef.label);
+        }
+      }
+
+      // 4. Open Secret Supply Chests
+      for (const ch of C.World3D.chests) {
+        if (!ch.opened && Math.hypot(ch.x - this.player.x, ch.z - this.player.z) < 2.5) {
+          ch.opened = true;
+          ch.grp.visible = false;
+          s.robotPower += 1;
+          s.runShards += 35;
+          s.shieldHp = Math.min(140, s.shieldHp + 35);
+          C.Audio.mercChime();
+          this.showAlert('🎁 Secret Chest! Robot Lv UP + 35 Shards + Shield!');
+        }
+      }
+
+      // 5. Touch White Jinn Merc Portal -> Choose Gift & Travel to Next Open World!
+      if (s.bossDefeated && C.World3D.mercPortal && !s.mercOpen) {
+        const mp = C.World3D.mercPortal;
+        if (Math.hypot(mp.x - this.player.x, mp.z - this.player.z) < 3.2) {
+          this.openMercModal(true);
         }
       }
     },
 
     damagePlayer(amount, reason) {
       const s = this.state;
-      s.hp = Math.max(0, s.hp - amount);
-      s.damageInvuln = 1.4;
-      C.Audio.damage();
-      this.showAlert('⚠ ' + reason);
+      if (s.invuln > 0) return;
+      s.invuln = 0.55;
 
-      if (s.hp <= 0) {
-        this.gameOver(reason);
+      // Energy Shield absorbs damage first
+      if (s.shieldHp > 0) {
+        const absorb = Math.min(s.shieldHp, amount);
+        s.shieldHp -= absorb;
+        amount -= absorb;
       }
+      if (amount > 0) s.hp = Math.max(0, s.hp - amount);
+
+      C.Audio.damage();
+      C.World3D.triggerShake(0.28, 0.22);
+
+      if (s.hp <= 0) this.gameOver(reason);
     },
 
-    /* ==================== WHITE JINN MERC GATE CARDS ==================== */
-    openMercGateModal() {
+    /* ==================== WHITE JINN MERC GIFT MODAL ==================== */
+    openMercModal(advanceZone) {
       const s = this.state;
       s.mercOpen = true;
       this.paused = true;
+      this.input.firing = false;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
 
       C.Audio.mercChime();
-      const shardBonus = Math.round((30 + s.gate * 10) * (1 + (C.Storage.data.upgrades.shards || 0) * 0.25));
-      s.runShards += shardBonus;
-      C.Storage.data.shards += shardBonus;
-      if (s.gate > C.Storage.data.bestGate) C.Storage.data.bestGate = s.gate;
-      C.Storage.save();
-
       const hi = C.Storage.data.lang === 'hi';
       $('mercModalImg').src = C.CutoutLoader.getThumb('merc');
-      $('mercTitle').textContent = `Gate #${s.gate} Cleared! (+${shardBonus} Shards)`;
-      $('mercQuote').textContent = this.t('mercGreet');
 
-      // Pick 3 random Merc Boon Cards
+      if (advanceZone) {
+        const bonus = 40 + s.zone * 15;
+        s.runShards += bonus;
+        C.Storage.data.shards += bonus;
+        if (s.zone > C.Storage.data.bestGate) C.Storage.data.bestGate = s.zone;
+        C.Storage.save();
+        $('mercTitle').textContent = `Zone #${s.zone} Conquered! (+${bonus} Shards)`;
+        $('mercQuote').textContent = this.t('mercGreet');
+      } else {
+        $('mercTitle').textContent = '✨ White Jinn Merc Surprise Gift!';
+        $('mercQuote').textContent = this.t('midMercGreet');
+      }
+
       const pool = C.MERC_CARDS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
       const row = $('mercCardsRow');
       row.innerHTML = '';
@@ -1076,11 +1373,17 @@ window.CHAKRA = window.CHAKRA || {};
           <div class="merc-card-desc">${hi ? card.descHi : card.descEn}</div>
         `;
         div.onclick = () => {
-          C.Audio.relic();
+          C.Audio.lootPickup();
           card.apply(s);
           $('mercModal').classList.remove('active');
-          s.locIdx = (s.locIdx + 1) % C.LOCATIONS.length;
-          this.loadGate(s.gate + 1);
+          s.mercOpen = false;
+          if (advanceZone) {
+            s.locIdx = (s.locIdx + 1) % C.LOCATIONS.length;
+            this.loadZone(s.zone + 1);
+          } else {
+            this.paused = false;
+            this.showAlert(`✨ Merc Gift Active: ${hi ? card.titleHi : card.titleEn}`);
+          }
         };
         row.appendChild(div);
       });
@@ -1088,15 +1391,16 @@ window.CHAKRA = window.CHAKRA || {};
       $('mercModal').classList.add('active');
     },
 
-    /* ==================== PAUSE, GAME OVER & NAVIGATOR DNA ==================== */
+    /* ==================== PAUSE, GAME OVER & WARRIOR DNA ==================== */
     togglePause(shouldPause) {
       if (!this.running) return;
       this.paused = shouldPause;
+      this.input.firing = false;
       if (this.paused) {
         if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         $('endTitle').textContent = this.t('pausedTitle');
         $('endTitle').style.color = 'var(--gold)';
-        $('endReason').textContent = `Gate #${this.state.gate} • Shards Earned: ${this.state.runShards}`;
+        $('endReason').textContent = `Zone #${this.state.zone} • Robot Lv ${this.state.robotPower} • Shards +${this.state.runShards}`;
         $('btnResume').classList.remove('hidden');
         this.fillDnaCard();
         $('endModal').classList.add('active');
@@ -1108,24 +1412,17 @@ window.CHAKRA = window.CHAKRA || {};
     gameOver(reason) {
       this.running = false;
       this.paused = true;
+      this.input.firing = false;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
 
       const s = this.state;
       C.Storage.data.shards += s.runShards;
-      if (s.gate - 1 > C.Storage.data.bestGate) C.Storage.data.bestGate = s.gate - 1;
-
-      // Save Permadeath Scar at death location
-      const cs = C.World3D.maze.cellSize;
-      C.Storage.addScar({
-        gx: Math.round(this.player.x / cs),
-        gy: Math.round(this.player.z / cs),
-        gate: s.gate,
-        hero: s.heroId
-      });
+      if (s.zone - 1 > C.Storage.data.bestGate) C.Storage.data.bestGate = s.zone - 1;
+      C.Storage.save();
 
       $('endTitle').textContent = this.t('caughtTitle');
       $('endTitle').style.color = 'var(--crimson)';
-      $('endReason').textContent = `${reason} — ${this.t('scarSaved')}`;
+      $('endReason').textContent = reason;
       $('btnResume').classList.add('hidden');
       this.fillDnaCard();
       $('endModal').classList.add('active');
@@ -1137,20 +1434,22 @@ window.CHAKRA = window.CHAKRA || {};
       const s = this.state;
       const secs = Math.max(1, Math.round((performance.now() - s.startTime) / 1000));
       const hero = C.CHARACTERS[s.heroId] || C.CHARACTERS.acp;
-      const rank = s.gate >= 6 ? 'Chakravyuh Sovereign' : (s.gate >= 3 ? 'Astral Survivor' : (C.Storage.data.habits.playDeads > 1 ? 'Phantom Tactician' : 'Shadow Runner'));
+      const rank = s.zone >= 5 ? 'Chakravyuh Emperor' : (s.runKills >= 20 ? 'Astra Destroyer' : 'Open-World Warrior');
       $('dnaRank').textContent = rank;
       $('dnaStats').innerHTML = `
-        Hero: <strong>${hero.name}</strong> • Gate Reached: <strong>#${s.gate}</strong><br/>
-        Survived: <strong>${secs}s</strong> • Shards: <strong>+${s.runShards}</strong><br/>
-        Seed: <strong>${s.baseSeed.slice(0, 18)}</strong>
+        Hero: <strong>${hero.name}</strong> • Zone: <strong>#${s.zone}</strong><br/>
+        Villains Defeated: <strong>${s.runKills}</strong> • Robot Lv: <strong>${s.robotPower}</strong><br/>
+        Time: <strong>${secs}s</strong> • Shards: <strong>+${s.runShards}</strong>
       `;
     },
 
     returnHome() {
       this.running = false;
       this.paused = false;
+      this.input.firing = false;
       closeAllModals();
       $('hud').classList.remove('active');
+      $('bossBarWrap').classList.remove('active');
       $('homeScreen').classList.add('active');
       $('dangerVignette').style.boxShadow = 'none';
       this.updateLobbyStats();
@@ -1159,20 +1458,23 @@ window.CHAKRA = window.CHAKRA || {};
     /* ==================== HUD & ALERTS ==================== */
     updateHud() {
       const s = this.state;
-      $('hpFill').style.width = `${(s.hp / s.maxHp) * 100}%`;
-      $('staminaFill').style.width = `${(s.stamina / s.maxStamina) * 100}%`;
-      $('panicFill').style.width = `${Math.round(s.panic * 100)}%`;
+      $('hpFill').style.width = `${Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100))}%`;
+      $('staminaFill').style.width = `${Math.max(0, Math.min(100, (s.stamina / s.maxStamina) * 100))}%`;
+      $('furyFill').style.width = `${Math.max(0, Math.min(100, s.fury))}%`;
 
-      if (s.heistActive) {
-        $('hudObjective').textContent = `🚨 ESCAPE TO MERC: ${Math.ceil(s.heistTimer)}s`;
+      if (s.bossDefeated) {
+        $('hudObjective').textContent = '✨ Reach White Jinn Merc Portal!';
+        $('hudObjective').style.color = '#38e8ff';
+      } else if (s.bossSpawned) {
+        $('hudObjective').textContent = '☠ DEFEAT MEGA BOSS!';
         $('hudObjective').style.color = '#ff5a7e';
       } else {
-        $('hudObjective').textContent = `${this.t('findRelics')}: ${s.relicsFound}/${s.relicsTotal}`;
+        $('hudObjective').textContent = `${this.t('waveProg')}: ${s.zoneKills}/${s.zoneTarget} • 🐢Lv${s.robotPower}`;
         $('hudObjective').style.color = 'var(--gold-soft)';
       }
 
-      $('btnPower').style.opacity = s.powerCd > 0 ? '0.5' : '1';
-      $('btnPulse').style.opacity = s.pulseCd > 0 ? '0.5' : '1';
+      $('hudCombo').textContent = s.combo > 1 ? `🔥 ${s.combo}x` : '';
+      $('btnPower').style.opacity = s.powerCd > 0 ? '0.52' : '1';
     },
 
     showAlert(msg) {
@@ -1181,84 +1483,99 @@ window.CHAKRA = window.CHAKRA || {};
       b.textContent = msg;
       b.classList.add('show');
       clearTimeout(this._alertTo);
-      this._alertTo = setTimeout(() => b.classList.remove('show'), 2800);
+      this._alertTo = setTimeout(() => b.classList.remove('show'), 2600);
     },
 
-    /* ==================== MINIMAP & PINCH-ZOOM FULL MAP ==================== */
-    drawMiniMap() {
-      const canvas = $('miniMapCanvas');
-      const maze = C.World3D.maze;
-      if (!canvas || !maze) return;
-      const ctx = canvas.getContext('2d');
-      const w = canvas.width;
-      const h = canvas.height;
-      const cellPx = w / maze.size;
-      const revealAll = this.state.radarTimer > 0 || this.state.radarBoost;
-
-      ctx.fillStyle = '#050912';
+    /* ==================== 360° OPEN-WORLD LIVE RADAR & PINCH-ZOOM MAP ==================== */
+    drawRadarOnCanvas(ctx, w, h, zoom, panX, panY) {
+      ctx.fillStyle = '#060c18';
       ctx.fillRect(0, 0, w, h);
 
-      for (let y = 0; y < maze.size; y++) {
-        for (let x = 0; x < maze.size; x++) {
-          if (!revealAll && !this.explored[y][x]) continue;
-          ctx.fillStyle = maze.grid[y][x] === 1 ? '#293957' : '#0f1b2e';
-          ctx.fillRect(x * cellPx, y * cellPx, cellPx + 0.5, cellPx + 0.5);
-        }
+      const R = C.World3D.arenaRadius;
+      const scale = (Math.min(w, h) * 0.44 * zoom) / R;
+      const cx = w / 2 + panX;
+      const cy = h / 2 + panY;
+
+      // Radar boundary rings
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath(); ctx.arc(cx, cy, R * scale * 0.5, 0, Math.PI * 2); ctx.stroke();
+
+      // River strip if present
+      if (C.World3D.riverMesh) {
+        ctx.fillStyle = 'rgba(22, 139, 184, 0.35)';
+        ctx.fillRect(cx - 5.5 * scale, cy - R * scale, 11 * scale, R * 2 * scale);
       }
 
-      // Relics
-      ctx.fillStyle = '#f5c451';
-      C.World3D.relicMeshes.forEach((r) => {
-        if (!r.collected && (revealAll || this.explored[r.gy][r.gx])) {
-          ctx.beginPath();
-          ctx.arc((r.gx + 0.5) * cellPx, (r.gy + 0.5) * cellPx, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      });
-
-      // Exit Gate (Merc)
-      if (this.state.gateUnlocked || revealAll) {
-        ctx.fillStyle = '#38e8ff';
+      // Obstacles (trees/houses/buildings)
+      ctx.fillStyle = 'rgba(130, 165, 210, 0.35)';
+      for (const c of C.World3D.colliders) {
         ctx.beginPath();
-        ctx.arc((maze.gate.gx + 0.5) * cellPx, (maze.gate.gy + 0.5) * cellPx, 4.2, 0, Math.PI * 2);
+        ctx.arc(cx + c.x * scale, cy + c.z * scale, Math.max(1.5, c.r * scale), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Stalkers when Radar / Pulse active
-      if (this.state.radarTimer > 0) {
-        ctx.fillStyle = '#ff3b5c';
-        this.stalkers.forEach((st) => {
-          const sx = (st.x / maze.cellSize + 0.5) * cellPx;
-          const sz = (st.z / maze.cellSize + 0.5) * cellPx;
-          ctx.beginPath();
-          ctx.arc(sx, sz, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-        });
+      // Secret Chests
+      ctx.fillStyle = '#f5c451';
+      for (const ch of C.World3D.chests) {
+        if (!ch.opened) ctx.fillRect(cx + ch.x * scale - 2.5, cy + ch.z * scale - 2.5, 5, 5);
       }
 
-      // Player Arrow
-      const px = (this.player.x / maze.cellSize + 0.5) * cellPx;
-      const pz = (this.player.z / maze.cellSize + 0.5) * cellPx;
+      // Loot Power Orbs
+      ctx.fillStyle = '#2ee59d';
+      for (const lo of C.World3D.lootOrbs) {
+        if (!lo.collected) {
+          ctx.beginPath(); ctx.arc(cx + lo.x * scale, cy + lo.z * scale, 2.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // White Jinn Merc Portal
+      if (C.World3D.mercPortal && C.World3D.mercPortal.grp.visible) {
+        ctx.fillStyle = '#38e8ff';
+        ctx.beginPath();
+        ctx.arc(cx + C.World3D.mercPortal.x * scale, cy + C.World3D.mercPortal.z * scale, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // ALL Threats / Villains / Boss (Live 360° warning dots!)
+      for (const en of this.enemies) {
+        ctx.fillStyle = en.isBoss ? '#ffe36b' : '#ff2b55';
+        ctx.beginPath();
+        ctx.arc(cx + en.x * scale, cy + en.z * scale, en.isBoss ? 5.5 : 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player Directional Arrow
+      const px = cx + this.player.x * scale;
+      const py = cy + this.player.z * scale;
       ctx.save();
-      ctx.translate(px, pz);
+      ctx.translate(px, py);
       ctx.rotate(-this.player.yaw);
       ctx.fillStyle = '#2ee59d';
       ctx.beginPath();
-      ctx.moveTo(0, -5);
-      ctx.lineTo(3.5, 4);
-      ctx.lineTo(-3.5, 4);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4.2, 4.5);
+      ctx.lineTo(-4.2, 4.5);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     },
 
+    drawMiniMap() {
+      const c = $('miniMapCanvas');
+      if (!c) return;
+      this.drawRadarOnCanvas(c.getContext('2d'), c.width, c.height, 1.0, 0, 0);
+    },
+
     toggleFullMap() {
       if (!this.running) return;
       const ov = $('fullMapOverlay');
-      const willOpen = !ov.classList.contains('active');
-      ov.classList.toggle('active', willOpen);
-      this.paused = willOpen;
-      if (willOpen) {
+      const open = !ov.classList.contains('active');
+      ov.classList.toggle('active', open);
+      this.paused = open;
+      if (open) {
         if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         const c = $('fullMapCanvas');
         c.width = c.clientWidth || window.innerWidth - 24;
@@ -1269,49 +1586,8 @@ window.CHAKRA = window.CHAKRA || {};
 
     drawFullMap() {
       const c = $('fullMapCanvas');
-      const maze = C.World3D.maze;
-      if (!c || !maze) return;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#050912';
-      ctx.fillRect(0, 0, c.width, c.height);
-
-      const base = Math.min(c.width, c.height) * 0.86 / maze.size;
-      const cell = base * this.mapZoom;
-      const ox = (c.width - maze.size * cell) / 2 + this.mapPanX;
-      const oy = (c.height - maze.size * cell) / 2 + this.mapPanY;
-      const revealAll = this.state.radarTimer > 0 || this.state.radarBoost;
-
-      for (let y = 0; y < maze.size; y++) {
-        for (let x = 0; x < maze.size; x++) {
-          if (!revealAll && !this.explored[y][x]) continue;
-          ctx.fillStyle = maze.grid[y][x] === 1 ? '#32486e' : '#101d33';
-          ctx.fillRect(ox + x * cell, oy + y * cell, cell - 0.5, cell - 0.5);
-        }
-      }
-
-      // Relics
-      ctx.fillStyle = '#f5c451';
-      C.World3D.relicMeshes.forEach((r) => {
-        if (!r.collected) {
-          ctx.beginPath();
-          ctx.arc(ox + (r.gx + 0.5) * cell, oy + (r.gy + 0.5) * cell, Math.max(4, cell * 0.28), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      });
-
-      // Exit Gate
-      ctx.fillStyle = '#38e8ff';
-      ctx.beginPath();
-      ctx.arc(ox + (maze.gate.gx + 0.5) * cell, oy + (maze.gate.gy + 0.5) * cell, Math.max(5, cell * 0.34), 0, Math.PI * 2);
-      ctx.fill();
-
-      // Player Marker
-      const px = ox + (this.player.x / maze.cellSize + 0.5) * cell;
-      const py = oy + (this.player.z / maze.cellSize + 0.5) * cell;
-      ctx.fillStyle = '#2ee59d';
-      ctx.beginPath();
-      ctx.arc(px, py, Math.max(5, cell * 0.32), 0, Math.PI * 2);
-      ctx.fill();
+      if (!c) return;
+      this.drawRadarOnCanvas(c.getContext('2d'), c.width, c.height, this.mapZoom, this.mapPanX, this.mapPanY);
     },
 
     bindFullMapEvents() {
@@ -1329,10 +1605,7 @@ window.CHAKRA = window.CHAKRA || {};
 
       fc.addEventListener('touchstart', (e) => {
         if (e.touches.length === 2) {
-          this.mapPinchDist = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-          );
+          this.mapPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         } else if (e.touches.length === 1) {
           this.mapDrag = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }
@@ -1341,10 +1614,7 @@ window.CHAKRA = window.CHAKRA || {};
       fc.addEventListener('touchmove', (e) => {
         e.preventDefault();
         if (e.touches.length === 2 && this.mapPinchDist) {
-          const d = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-          );
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
           this.mapZoom = Math.max(0.7, Math.min(3.8, this.mapZoom * (d / this.mapPinchDist)));
           this.mapPinchDist = d;
           this.drawFullMap();
