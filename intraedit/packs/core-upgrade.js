@@ -1,4 +1,4 @@
-/* IntraEdit Core Upgrade v1.4 — packs/core-upgrade.js
+/* IntraEdit Core Upgrade v1.5 — packs/core-upgrade.js
  * - Clean Topbar with ⋮ Three-Dot Menu: Export ↗ stays 100% visible on every mobile screen!
  * - 50-Min Timeline & Strict 30-Min (1800s) Export Engine (IndexedDB Disk-Streaming + Screen Wake Lock + Cancel Export)
  * - Dual Export Studio: Video (720p / 1080p @ 30 / 60 FPS) + HD Static Image (PNG/JPG) + 1-Tap YouTube Thumbnail
@@ -55,6 +55,17 @@
     .ie-go-top.show { display:inline-flex; }
     .ie-save-ok { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:150; background:linear-gradient(135deg,#15803D,#16A34A); color:#FFF; border:2px solid #86EFAC; padding:10px 16px; border-radius:14px; font-size:12.5px; font-weight:800; display:none; align-items:center; gap:8px; box-shadow:0 10px 30px rgba(0,0,0,0.65); max-width:92vw; }
     .ie-save-ok.show { display:flex; }
+
+    /* === v1.5 CapCut / InShot / VN Style Focus Mode (Big Live Preview + Raised Tools) === */
+    .app.ie-tool-open .timeline-shell { display:none !important; }
+    .app.ie-tool-open .monitor-area { flex:1 !important; min-height:240px !important; padding:8px !important; }
+    .app.ie-tool-open .playback-bar { height:40px !important; }
+    .bottom-dock { padding-bottom:max(14px, env(safe-area-inset-bottom, 14px)) !important; }
+    .tool-tray { max-height:46dvh !important; padding:10px 11px 12px !important; border-radius:16px 16px 0 0; }
+    .vn-toolbar { gap:6px !important; padding:7px 7px 10px !important; }
+    .ie-lock-pill { position:fixed; right:10px; top:54px; z-index:45; background:rgba(15,23,42,0.9); border:1px solid #334155; color:#F8FAFC; border-radius:999px; padding:5px 10px; font-size:11px; font-weight:800; display:none; align-items:center; gap:4px; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.45); }
+    .ie-lock-pill.show { display:inline-flex; }
+    .ie-lock-pill.locked { background:#7C2D12; border-color:#F97316; color:#FEF08A; }
   `;
   document.head.appendChild(uiCss);
 
@@ -496,6 +507,92 @@
         };
       }
     });
+  });
+
+
+  /* ==================== 8. v1.5 FOCUS MODE (TIMELINE AUTO-HIDE ON TOOL OPEN) + PIXELLAB QUICK LOCK ==================== */
+  const appEl = document.getElementById('editorApp');
+  const syncFocusMode = () => {
+    if (!appEl) return;
+    const isOpen = IE.toolTray && IE.toolTray.classList.contains('open');
+    appEl.classList.toggle('ie-tool-open', isOpen);
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+      if (typeof IE.syncMonitor === 'function') IE.syncMonitor(false);
+    }, 30);
+  };
+
+  // Observe toolTray class changes so opening/closing ANY tool automatically toggles Focus Mode
+  if (IE.toolTray && typeof MutationObserver !== 'undefined') {
+    const mo = new MutationObserver(() => syncFocusMode());
+    mo.observe(IE.toolTray, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // PixelLab-style Floating Quick Lock Pill on Monitor (for Main Layer, Overlay, Text, Sticker)
+  const lockPill = document.createElement('button');
+  lockPill.className = 'ie-lock-pill';
+  lockPill.id = 'ieQuickLockPill';
+  lockPill.textContent = '🔓 Lock';
+  document.body.appendChild(lockPill);
+
+  const updateLockPill = () => {
+    const sel = IE.getSelectedItem();
+    if (!sel || IE.state.selected?.track === 'audio') {
+      lockPill.classList.remove('show', 'locked');
+      return;
+    }
+    lockPill.classList.add('show');
+    lockPill.classList.toggle('locked', !!sel.locked);
+    lockPill.textContent = sel.locked ? '🔒 Locked' : '🔓 Lock';
+  };
+
+  const toggleSelectedLock = () => {
+    const sel = IE.getSelectedItem();
+    if (!sel || IE.state.selected?.track === 'audio') {
+      IE.showToast('Select a video, photo, text or sticker first');
+      return;
+    }
+    sel.locked = !sel.locked;
+    IE.pushUndo();
+    IE.renderTimeline();
+    IE.syncMonitor(false);
+    updateLockPill();
+    IE.showToast(sel.locked ? 'Layer Locked 🔒 (Safe from moving)' : 'Layer Unlocked 🔓');
+  };
+  lockPill.onclick = toggleSelectedLock;
+
+  // Keep Quick Lock pill synced on clicks / monitor updates
+  document.addEventListener('pointerup', () => setTimeout(updateLockPill, 60));
+
+  // Add Quick Lock (🔒) & Fit Main (⊡) buttons to toolbar
+  const _v14Tb = IE.getRenderToolbar();
+  IE.setRenderToolbar(function () {
+    _v14Tb();
+    const sel = IE.getSelectedItem();
+    const mk = (ic, lb, fn, act = false) => {
+      const b = document.createElement('button');
+      b.className = 'vn-btn' + (act ? ' active' : '');
+      b.innerHTML = `<span class="ic">${ic}</span><span class="lb">${lb}</span>`;
+      b.onclick = fn;
+      return b;
+    };
+    if (IE.vnToolbar) {
+      IE.vnToolbar.insertBefore(
+        mk(sel?.locked ? '🔒' : '🔓', sel?.locked ? 'Unlock' : 'Lock', toggleSelectedLock, !!sel?.locked),
+        IE.vnToolbar.children[2] || null
+      );
+      IE.vnToolbar.insertBefore(
+        mk('⊡', 'Fit Screen', () => {
+          const c = IE.ensureEditableVisual();
+          if (!c) return;
+          c.x = 50; c.y = 50; c.zoom = 1; c.scale = 1; c.rotate = 0;
+          IE.pushUndo(); IE.syncMonitor(false);
+          IE.showToast('Layer centered & fit to screen');
+        }),
+        IE.vnToolbar.children[3] || null
+      );
+    }
+    updateLockPill();
   });
 
   IE.renderToolbar();
