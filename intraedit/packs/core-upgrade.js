@@ -1,4 +1,4 @@
-/* IntraEdit Core Upgrade v1.3 — packs/core-upgrade.js
+/* IntraEdit Core Upgrade v1.4 — packs/core-upgrade.js
  * - Clean Topbar with ⋮ Three-Dot Menu: Export ↗ stays 100% visible on every mobile screen!
  * - 50-Min Timeline & Strict 30-Min (1800s) Export Engine (IndexedDB Disk-Streaming + Screen Wake Lock + Cancel Export)
  * - Dual Export Studio: Video (720p / 1080p @ 30 / 60 FPS) + HD Static Image (PNG/JPG) + 1-Tap YouTube Thumbnail
@@ -150,6 +150,7 @@
     security_blur: 'security-tech-pack',
     mobile_frames: 'security-tech-pack',
     shapes_arrows: 'shapes-templates-pack',
+    templates_studio: 'shapes-templates-pack',
     bg: 'backgrounds-pack',
     sticker: 'elements-pack-1',
     maps: 'maps-pack'
@@ -467,8 +468,35 @@
     tb.appendChild(mkBtn('save_img', '💾', 'Save/Img', () => openUpgradedExportModal()));
   });
 
+  // Route Animated Templates (Empty CTA, Drawer & Toolbar) directly into Pro Shapes & Animated Templates Studio
+  const openAnimatedTemplatesStudio = () => {
+    const mb = document.getElementById('menuBackdrop');
+    if (mb) mb.classList.remove('open');
+    IE.openToolTray('templates_studio');
+  };
   const dTpl = document.getElementById('drawerTplBtn');
-  if (dTpl) dTpl.textContent = '✨ Animated Templates';
+  if (dTpl) { dTpl.textContent = '✨ Animated Templates'; dTpl.onclick = openAnimatedTemplatesStudio; }
+  const eTpl = document.getElementById('emptyTplBtn');
+  if (eTpl) eTpl.onclick = openAnimatedTemplatesStudio;
+
+  // Upgrade Toolbar "Templates" & "Replace" buttons to use Smart Frame Replace + Animated Templates Studio
+  const _v13Tb = IE.getRenderToolbar();
+  IE.setRenderToolbar(function () {
+    _v13Tb();
+    Array.from(IE.vnToolbar.children).forEach(btn => {
+      const lb = btn.querySelector('.lb')?.textContent?.trim();
+      if (lb === 'Templates') btn.onclick = openAnimatedTemplatesStudio;
+      else if (lb === 'Replace') {
+        btn.onclick = async () => {
+          if (IE.state.selected?.track === 'sticker') {
+            await HUB.loadPack('shapes-templates-pack');
+            if (HUB.openSmartFrameReplace) { HUB.openSmartFrameReplace(true); return; }
+          }
+          document.getElementById('replaceInput')?.click();
+        };
+      }
+    });
+  });
 
   IE.renderToolbar();
 })();
