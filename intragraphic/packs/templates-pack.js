@@ -443,7 +443,7 @@
     g.fillStyle = stroke;
     g.font = '800 56px sans-serif'; g.textAlign = 'center'; g.fillText('📷', 210, 195);
     g.font = '800 24px sans-serif'; g.fillText(label, 210, 255);
-    g.font = '600 18px sans-serif'; g.fillText('Tap "Replace Photo" above', 210, 290);
+    g.font = '600 18px sans-serif'; g.fillText('Tap 🔄 Replace above', 210, 290);
     return c.toDataURL('image/png');
   }
 
@@ -483,56 +483,7 @@
     return c.toDataURL('image/png');
   }
 
-  // Hidden input for 1-Tap "Replace Photo" on any selected image/placeholder layer
-  const replacePhotoIn = document.createElement('input');
-  replacePhotoIn.type = 'file';
-  replacePhotoIn.accept = 'image/*';
-  replacePhotoIn.className = 'hidden-input';
-  document.body.appendChild(replacePhotoIn);
-  replacePhotoIn.onchange = e => {
-    const f = e.target.files?.[0];
-    const sel = IG.getSelected();
-    if (!f || !sel || (sel.type !== 'image' && sel.type !== 'sticker')) return;
-    const r = new FileReader();
-    r.onload = async () => {
-      const img = await IG.loadImage(r.result).catch(() => null);
-      if (!img) return;
-      // Cover-crop smoothly to keep exact slot dimensions so layout NEVER breaks!
-      const c = document.createElement('canvas');
-      c.width = Math.max(200, Math.round(sel.w));
-      c.height = Math.max(200, Math.round(sel.h));
-      const g = c.getContext('2d');
-      const sc = Math.max(c.width / img.width, c.height / img.height);
-      const dw = img.width * sc, dh = img.height * sc;
-      g.drawImage(img, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
-      const url = c.toDataURL('image/png');
-      sel.src = url;
-      sel.imgEl = await IG.loadImage(url);
-      sel.name = f.name.slice(0, 16);
-      IG.pushHistory();
-      IG.requestRender();
-      IG.showToast('Photo replaced cleanly!');
-    };
-    r.readAsDataURL(f);
-    e.target.value = '';
-  };
-
-  // Add "📷 Replace" button to floating Quick Pill when an image layer is selected
-  const qpEditEl = document.getElementById('qpEdit');
-  const qpReplBtn = document.createElement('button');
-  qpReplBtn.className = 'qp-btn';
-  qpReplBtn.id = 'qpReplacePhoto';
-  qpReplBtn.textContent = '📷 Replace';
-  qpReplBtn.style.display = 'none';
-  qpReplBtn.onclick = () => replacePhotoIn.click();
-  if (qpEditEl) qpEditEl.insertAdjacentElement('afterend', qpReplBtn);
-
-  const _origUpdateQuickPill = IG.updateQuickPill;
-  IG.updateQuickPill = function () {
-    _origUpdateQuickPill();
-    const sel = IG.getSelected();
-    qpReplBtn.style.display = (sel && !IG.state.drawMode && !IG.state.cleanPreview && (sel.type === 'image' || sel.type === 'sticker')) ? 'inline-flex' : 'none';
-  };
+  // Smart Canva-style Photo Replace & Frame Adjust is powered globally by core-upgrade.js (IG_HUB.replaceSelectedPhoto)
 
   /* ==================== 5. MULTI-LAYER EDITABLE TEMPLATE GENERATOR ENGINE ==================== */
   let chosenRatio = 'auto'; // 'auto' | '1080x1080' | '1280x720' | '1080x1920' | '1080x1350' | '1080x1620' | '2480x3508'
@@ -598,8 +549,10 @@
       const imgEl = await IG.loadImage(src);
       const l = {
         id: IG.uid(), type: 'image', name, src, imgEl, x, y, w, h,
-        rotation: 0, opacity: 1, skewX: 0, skewY: 0, flipX: false, flipY: false,
-        mask: opts.mask || 'rounded', borderWidth: opts.borderWidth ?? 6, borderColor: opts.borderColor || (tpl.acc || '#FFFFFF'),
+        rotation: opts.rotation || 0, opacity: 1, skewX: 0, skewY: 0, flipX: false, flipY: false,
+        mask: opts.mask || 'rounded', cornerRadius: opts.cornerRadius ?? 16,
+        borderWidth: opts.borderWidth ?? 6, borderColor: opts.borderColor || (tpl.acc || '#FFFFFF'),
+        isTemplateSlot: true, frameFit: 'cover', frameZoom: 1, frameX: 0, frameY: 0, frameRot: 0,
         featherBottom: opts.featherBottom || 0, shadowBlur: opts.shadowBlur ?? 16, shadowColor: 'rgba(0,0,0,0.55)',
         blend: 'source-over', fx: IG.defaultFx(), locked: false, hidden: false
       };
