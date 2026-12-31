@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amita:wght@400;700&family=Bakbak+One&family=Baloo+2:wght@600;800&family=Hind:wght@600;700&family=Kalam:wght@400;700&family=Khand:wght@600;700&family=Modak&family=Rozha+One&family=Teko:wght@500;700&family=Tillana:wght@600;700&family=Tiro+Devanagari+Hindi&family=Yatra+One&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Bangers&family=Bebas+Neue&family=Bungee&family=Caveat:wght@700&family=Cinzel:wght@700&family=Dancing+Script:wght@700&family=Great+Vibes&family=Lobster&family=Montserrat:wght@700;900&family=Orbitron:wght@700;900&family=Oswald:wght@600;700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:wght@700;900&family=Poppins:wght@600;800&family=Righteous&family=Rubik+Mono+One&family=Satisfy&family=Syncopate:wght@700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
-  <script src="./assets-config.js" defer></script>
+  <script src="./packs/core-upgrade.js" defer></script>
   <style>
     :root{--bg:#0B0F19;--panel:#121826;--card:#1B2436;--border:#28344A;--text:#F8FAFC;--sub:#94A3B8;--accent:#EF4444;--blue:#3B82F6;--teal:#14B8A6;--gold:#F59E0B;--purple:#8B5CF6;--green:#22C55E}
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -295,7 +295,7 @@
       <a class="eco-link" href="https://figentraofficial.github.io/intradoc/"><span>📄 IntraDoc</span><span>→</span></a>
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
         <button class="btn full" id="drawerDraftsBtn">💾 Saved Drafts</button>
-        <button class="btn full" id="drawerTplBtn">✨ Templates & Sheet</button>
+        <button class="btn full" id="drawerTplBtn">✨ Animated Templates</button>
         <button class="btn blue full" id="shareTplMenuBtn">🔗 Export Project Template</button>
         <button class="btn teal full" id="installPwaBtn" style="display:none;">⬇️ Install IntraEdit App</button>
         <div style="font-size:10.5px;color:var(--sub);text-align:center;">20-Min Timeline • 10-Min 1080p Export</div>
@@ -682,17 +682,15 @@
     function openTemplatesModal(){
       stopPlayback();
       const extra=(state.cloudAssets.templates||[]).filter(t=>String(t.Status||t.status||'ON').toUpperCase()!=='OFF');
-      const cards=[...TEMPLATES,...extra.map((t,i)=>({id:'sheet_tpl_'+i,name:t.Title||t.title||t.name||'Sheet Template',tag:(t.Ratio||t.ratio||'9:16')+' • Sheet',desc:t.Category||t.category||'Cloud Template',ratio:t.Ratio||t.ratio||'9:16',bg:{mode:'blur',blurLevel:2,color:'#0B0F19'},texts:[]}))];
+      const cards=[...TEMPLATES,...extra.map((t,i)=>({id:'sheet_tpl_'+i,name:t.Title||t.title||t.name||'Template',tag:(t.Ratio||t.ratio||'9:16')+' • Pack',desc:t.Category||t.category||'Animated Template',ratio:t.Ratio||t.ratio||'9:16',bg:{mode:'blur',blurLevel:2,color:'#0B0F19'},texts:[]}))];
       openModal(`
-        <div class="drawer-head" style="margin-bottom:10px;"><strong>Templates (${cards.length})</strong><button class="icon-btn" id="mClose_tpl">✕</button></div>
+        <div class="drawer-head" style="margin-bottom:10px;"><strong>Animated Templates (${cards.length})</strong><button class="icon-btn" id="mClose_tpl">✕</button></div>
         <div class="row" style="margin-bottom:10px;">
-          <button class="btn full" id="tplSyncBtn">☁️ Sync Sheet</button>
           <button class="btn blue full" id="tplImpBtn">📥 Import JSON</button>
           <button class="btn teal full" id="tplExpBtn">📤 Export</button>
         </div>
         <div class="tpl-row">${cards.map(t=>`<button class="tpl-card" data-tpl="${t.id}"><span class="tpl-tag">${t.tag}</span><strong style="font-size:12px;">${t.name}</strong><span style="font-size:10px;color:var(--sub);line-height:1.3;">${t.desc}</span></button>`).join('')}</div>
       `);
-      onClick('tplSyncBtn', async ()=>{ await syncGoogleSheetAssets(window.FIGENTRA_ASSETS||window.ASSETS_CONFIG||{}, true); openTemplatesModal(); });
       onClick('tplImpBtn', ()=>{ closeModal(); $('templateImportInput')?.click(); });
       onClick('tplExpBtn', ()=>{ const tpl={name:state.draftName+' Template',ratio:state.ratio,bg:{...state.bg,imageEl:null},texts:state.texts}; triggerDirectSaveBar(new Blob([JSON.stringify(tpl,null,2)],{type:'application/json'}),`IntraEdit_Template_${Date.now()}.json`); closeModal(); });
       modalCard.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>applyTemplate(cards.find(x=>x.id===b.dataset.tpl)));
@@ -1059,7 +1057,7 @@
         toolTray.innerHTML=head(`Overlay / PIP (${state.overlays.length} active • 30+ layers)`)+`<div class="row"><button class="btn blue full" id="ovAddM">+ Video / Photo Overlay</button><button class="btn teal full" id="ovAddC">+ Color Overlay</button></div>`+(cloudOv.length?`<div class="scroll-row" style="margin-bottom:6px;">${cloudOv.map((o,i)=>`<button class="btn" data-cov="${i}">⧉ ${o.Name||o.name||'Overlay'}</button>`).join('')}</div>`:'')+`<div style="font-size:11px;color:var(--sub);">All main-track tools work on selected Overlays.</div>`;
         document.getElementById('ovAddM').onclick=()=>document.getElementById('overlayInput').click();
         document.getElementById('ovAddC').onclick=()=>openBackgroundStudioModal(true);
-        toolTray.querySelectorAll('[data-cov]').forEach(b=>b.onclick=async()=>{const o=cloudOv[Number(b.dataset.cov)];const url=o.FileURL||o.url||o.src;if(!url)return;try{const blob=await(await fetch(url)).blob();addMediaFiles([new File([blob],(o.Name||'overlay')+'.mp4',{type:blob.type||'video/mp4'})],true);}catch(_){showToast('Could not load sheet overlay');}});
+        toolTray.querySelectorAll('[data-cov]').forEach(b=>b.onclick=async()=>{const o=cloudOv[Number(b.dataset.cov)];const url=o.FileURL||o.url||o.src;if(!url)return;try{const blob=await(await fetch(url)).blob();addMediaFiles([new File([blob],(o.Name||'overlay')+'.mp4',{type:blob.type||'video/mp4'})],true);}catch(_){showToast('Could not load overlay');}});
       }else if(id==='bg'){
         const bg=state.bg;
         toolTray.innerHTML=head('Canvas Background (Auto-Blur & Color)')+`<div class="scroll-row" style="margin-bottom:8px;">${[0,1,2,3,4,5].map(l=>`<button class="btn ${bg.mode==='blur'&&bg.blurLevel===l?'active':''}" data-blv="${l}">${l===0?'Black':'Blur '+l}</button>`).join('')}<button class="btn ${bg.mode==='image'?'active':''}" id="bgImgBtn">🖼 Gallery BG</button><button class="btn teal" id="bgMainBtn">+ Color Clip</button></div><div class="row"><input type="color" id="bgC1" value="${bg.color||'#0F172A'}" style="width:34px;height:28px;border:none;background:none;" /><input type="color" id="bgC2" value="${bg.color2||'#1E293B'}" style="width:34px;height:28px;border:none;background:none;" /><button class="btn ${bg.mode==='solid'?'active':''}" id="bgSol">Solid</button><button class="btn ${bg.mode==='gradient'?'active':''}" id="bgGrd">Gradient</button></div><div class="swatch-grid">${['#000000','#FFFFFF','#0F172A','#1E293B','#DC2626','#EA580C','#16A34A','#2563EB','#7C3AED','#F59E0B'].map(c=>`<button class="swatch" style="background:${c}" data-bgc="${c}"></button>`).join('')}</div>`;
@@ -1145,7 +1143,7 @@
         document.querySelectorAll('#vFontTabs .sub-tab').forEach(b=>b.onclick=()=>{fTab=b.dataset.ft;document.querySelectorAll('#vFontTabs .sub-tab').forEach(x=>x.classList.toggle('active',x===b));renderVFonts();});renderVFonts();
       }else if(id==='sticker'){
         const selSt=(state.selected?.track==='sticker')?getSelectedItem():null;let sTab='privacy';
-        toolTray.innerHTML=head('Stickers, Privacy Blur & Glitch Pack (32+)')+`<div class="row"><button class="btn blue full" id="stUpBtn">+ Upload PNG from Phone</button></div>`+(selSt?`<div class="row"><div style="flex:1;"><div class="slider-head"><span>Size</span><span id="stSzV">${selSt.size}%</span></div><input type="range" id="stSzSl" min="8" max="90" value="${selSt.size}" /></div>${selSt.privacyMode?`<div style="flex:1;"><div class="slider-head"><span>Blur Power</span><span id="stBlV">${selSt.blurStrength||14}</span></div><input type="range" id="stBlSl" min="4" max="30" value="${selSt.blurStrength||14}" /></div>`:''}</div>`:'')+`<div class="sub-tabs" id="stTabs"><button class="sub-tab active" data-st="privacy">Privacy Blur (10)</button><button class="sub-tab" data-st="glitch">Glitch (8)</button><button class="sub-tab" data-st="universal">Universal (14)</button><button class="sub-tab" data-st="cloud">Sheet PNGs</button></div><div class="asset-grid" id="stGrid"></div>`;
+        toolTray.innerHTML=head('Stickers, Privacy Blur & Glitch Pack (32+)')+`<div class="row"><button class="btn blue full" id="stUpBtn">+ Upload PNG from Phone</button></div>`+(selSt?`<div class="row"><div style="flex:1;"><div class="slider-head"><span>Size</span><span id="stSzV">${selSt.size}%</span></div><input type="range" id="stSzSl" min="8" max="90" value="${selSt.size}" /></div>${selSt.privacyMode?`<div style="flex:1;"><div class="slider-head"><span>Blur Power</span><span id="stBlV">${selSt.blurStrength||14}</span></div><input type="range" id="stBlSl" min="4" max="30" value="${selSt.blurStrength||14}" /></div>`:''}</div>`:'')+`<div class="sub-tabs" id="stTabs"><button class="sub-tab active" data-st="privacy">Privacy Blur (10)</button><button class="sub-tab" data-st="glitch">Glitch (8)</button><button class="sub-tab" data-st="universal">Universal (14)</button><button class="sub-tab" data-st="cloud">Saved PNGs</button></div><div class="asset-grid" id="stGrid"></div>`;
         document.getElementById('stUpBtn').onclick=()=>document.getElementById('stickerInput').click();
         if(selSt){document.getElementById('stSzSl').oninput=e=>{selSt.size=Number(e.target.value);document.getElementById('stSzV').textContent=e.target.value+'%';syncMonitor(false);};if(selSt.privacyMode)document.getElementById('stBlSl').oninput=e=>{selSt.blurStrength=Number(e.target.value);document.getElementById('stBlV').textContent=e.target.value;syncMonitor(false);};}
         const addSt=opts=>{if(getTotalLayerCount()>=MAX_TOTAL_LAYERS){showToast('Layer limit reached');return;}const item={id:uid('S'),start:state.currentTime,duration:4,x:50,y:45,size:30,opacity:1,rotation:0,animation:opts.privacyMode?'none':'pop_in',animSpeed:1,keyframes:[],...opts};state.stickers.push(item);selectItem('sticker',item.id);pushUndo();showToast(item.name+' added');};
@@ -1154,7 +1152,7 @@
           if(sTab==='privacy'){grid.innerHTML=PRIVACY_BLUR_STICKERS.map((p,i)=>`<button class="asset-tile" data-pb="${i}"><div style="width:42px;height:26px;background:${p.mode==='solid'?'#090D16':p.mode==='mosaic'?'repeating-conic-gradient(#475569 0% 25%,#1E293B 0% 50%) 50% / 10px 10px':'rgba(148,163,184,0.45)'};border:1px solid #64748B;border-radius:${p.shape==='circle'?'50%':p.shape==='pill'?'99px':'4px'};"></div><span>${p.name}</span></button>`).join('');grid.querySelectorAll('[data-pb]').forEach(b=>b.onclick=()=>{const p=PRIVACY_BLUR_STICKERS[Number(b.dataset.pb)];addSt({name:p.name,src:'',privacyMode:p.mode,privacyShape:p.shape,blurStrength:p.strength,aspect:p.aspect});});}
           else if(sTab==='glitch'){grid.innerHTML=GLITCH_STICKERS.map((s,i)=>`<button class="asset-tile" data-gl="${i}"><img src="data:image/svg+xml;utf8,${encodeURIComponent(s.svg)}" alt="${s.name}" /><span>${s.name}</span></button>`).join('');grid.querySelectorAll('[data-gl]').forEach(b=>b.onclick=()=>{const s=GLITCH_STICKERS[Number(b.dataset.gl)];addSt({name:s.name,src:'data:image/svg+xml;utf8,'+encodeURIComponent(s.svg)});});}
           else if(sTab==='universal'){grid.innerHTML=UNIVERSAL_STICKERS.map((s,i)=>`<button class="asset-tile" data-un="${i}"><img src="data:image/svg+xml;utf8,${encodeURIComponent(s.svg)}" alt="${s.name}" /><span>${s.name}</span></button>`).join('');grid.querySelectorAll('[data-un]').forEach(b=>b.onclick=()=>{const s=UNIVERSAL_STICKERS[Number(b.dataset.un)];addSt({name:s.name,src:'data:image/svg+xml;utf8,'+encodeURIComponent(s.svg)});});}
-          else{const cp=(state.cloudAssets.pngs||[]).filter(p=>String(p.Status||p.status||'ON').toUpperCase()!=='OFF');grid.innerHTML=cp.length?cp.map((p,i)=>`<button class="asset-tile" data-cp="${i}"><img src="${p.FileURL||p.url||p.src}" alt="${p.Name||p.name||'PNG'}" loading="lazy" /><span>${p.Name||p.name||'PNG'}</span></button>`).join(''):'<div style="grid-column:1/-1;font-size:11px;color:var(--sub);padding:8px;">No active Sheet PNGs yet.</div>';grid.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>{const p=cp[Number(b.dataset.cp)];addSt({name:p.Name||p.name||'PNG',src:p.FileURL||p.url||p.src});});}
+          else{const cp=(state.cloudAssets.pngs||[]).filter(p=>String(p.Status||p.status||'ON').toUpperCase()!=='OFF');grid.innerHTML=cp.length?cp.map((p,i)=>`<button class="asset-tile" data-cp="${i}"><img src="${p.FileURL||p.url||p.src}" alt="${p.Name||p.name||'PNG'}" loading="lazy" /><span>${p.Name||p.name||'PNG'}</span></button>`).join(''):'<div style="grid-column:1/-1;font-size:11px;color:var(--sub);padding:8px;">No saved PNGs yet.</div>';grid.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>{const p=cp[Number(b.dataset.cp)];addSt({name:p.Name||p.name||'PNG',src:p.FileURL||p.url||p.src});});}
         }
         document.querySelectorAll('#stTabs .sub-tab').forEach(b=>b.onclick=()=>{sTab=b.dataset.st;document.querySelectorAll('#stTabs .sub-tab').forEach(x=>x.classList.toggle('active',x===b));renderStTab();});renderStTab();
       }else if(id==='music'){
@@ -1339,29 +1337,6 @@
     });
     onChange('templateImportInput',async e=>{const f=e.target.files?.[0];if(!f)return;try{applyTemplate(JSON.parse(await f.text()));}catch(_){showToast('Invalid template JSON');}e.target.value='';});
 
-    function parseCsvRows(csv){
-      const rows=[];let cur=[],cell='',q=false;
-      for(let i=0;i<csv.length;i++){const ch=csv[i];if(ch==='"'){if(q&&csv[i+1]==='"'){cell+='"';i++;}else q=!q;}else if(ch===','&&!q){cur.push(cell);cell='';}else if((ch==='\n'||ch==='\r')&&!q){if(ch==='\r'&&csv[i+1]==='\n')i++;cur.push(cell);if(cur.some(x=>x.trim()))rows.push(cur);cur=[];cell='';}else cell+=ch;}
-      if(cur.length||cell){cur.push(cell);rows.push(cur);}
-      if(rows.length<2)return[];const hdr=rows[0].map(h=>h.trim());
-      return rows.slice(1).map(r=>{const o={};hdr.forEach((h,i)=>o[h]=(r[i]||'').trim());return o;});
-    }
-
-    async function syncGoogleSheetAssets(cfg,showMsg=false){
-      const sheetId=cfg?.sheetId||cfg?.googleSheetId||'';
-      const gviz=cfg?.sheetGvizBase||(sheetId?`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=`:'');
-      if(gviz){
-        const tabs=[['IG_PNGs','pngs'],['IG_Backgrounds','backgrounds'],['IE_Templates','templates'],['IE_Overlays','overlays'],['IE_Audio','music']];
-        await Promise.all(tabs.map(async([tab,key])=>{
-          try{const txt=await(await fetch(gviz+encodeURIComponent(tab))).text();const rows=parseCsvRows(txt).filter(r=>String(r.Status||r.status||'ON').toUpperCase()!=='OFF');if(rows.length)state.cloudAssets[key]=rows;}catch(_){}
-        }));
-      }
-      if(Array.isArray(cfg?.pngs)&&cfg.pngs.length)state.cloudAssets.pngs=cfg.pngs;
-      if(Array.isArray(cfg?.music)&&cfg.music.length)state.cloudAssets.music=cfg.music;
-      if(cfg?.manifestUrl){try{const j=await(await fetch(cfg.manifestUrl)).json();if(Array.isArray(j.pngs))state.cloudAssets.pngs=j.pngs;if(Array.isArray(j.music))state.cloudAssets.music=j.music;}catch(_){}}
-      if(showMsg)showToast('Master Sheet synced');
-    }
-
     const menuBackdrop=$('menuBackdrop');
     menuBackdrop.classList.remove('open');
     modalBackdrop.classList.remove('open');
@@ -1442,8 +1417,6 @@
         }
         state.mySfx=(await dbGetAll('mySfx')).map(x=>({id:x.id,name:x.name}));
       }catch(_){}
-      const cfg=window.FIGENTRA_ASSETS||window.ASSETS_CONFIG||null;
-      if(cfg)syncGoogleSheetAssets(cfg,false).catch(()=>{});
     }
 
     let deferredPrompt=null;
@@ -2070,7 +2043,6 @@
           };
         }
 
-        // 1. EXTRA VIRAL OFFLINE SFX
         const extraSfx = [
           {id:'shock_sting',name:'⚡ Shocking',dur:1.05},{id:'vine_boom',name:'💥 Vine Boom',dur:0.95},
           {id:'swoosh_heavy',name:'💨 Heavy Bhoosh',dur:0.55},{id:'clap_crowd',name:'👏 Clapping',dur:1.5},
@@ -2155,7 +2127,6 @@
           return new Blob([buf], { type: 'audio/wav' });
         };
 
-        // 2. SWITCH TRACK (Main Clip <-> Overlay)
         function switchSelectedTrack() {
           if (!state.selected) { showToast('Select a Main Clip or Overlay first'); return; }
           const { track, id } = state.selected;
@@ -2178,7 +2149,6 @@
           } else showToast('Switch works on Main Clips & Overlays');
         }
 
-        // 3. PIXELLAB-STYLE LAYER MANAGER MODAL
         function openLayersModal() {
           const mkRow = (tr, item, idx, badge, col, canSw) => {
             const isSel = state.selected?.track === tr && state.selected?.id === item.id;
@@ -2233,7 +2203,6 @@
           });
         }
 
-        // 4. RESPECT HIDDEN OVERLAYS / STICKERS IN CANVAS + EXPORT
         const _v10RenderOvCanvas = renderOverlaysCanvas;
         renderOverlaysCanvas = function(t, g, W, H, isExport = false, exportSourceCanvas = null) {
           const bk = [];
@@ -2242,7 +2211,6 @@
           bk.forEach(([it, s, d]) => { it.start = s; it.duration = d; });
         };
 
-        // 5. AUTO-KEYFRAME RECORDING
         function autoRecordKeyframe(track, obj) {
           if (!obj || !obj.keyframes || !obj.keyframes.length) return;
           let lt = state.currentTime - (obj.start || 0);
@@ -2253,7 +2221,6 @@
           if (ex) Object.assign(ex, snap); else obj.keyframes.push(snap);
         }
 
-        // 6. INSHOT-STYLE 4-CORNER HANDLES (OVERLAY, TEXT, STICKER + MAIN CLIP)
         let _v11StageDrag = false;
         function buildInshotHandles(boxEl, track, obj) {
           boxEl.querySelectorAll('.ie-hdl').forEach(n => n.remove());
@@ -2365,7 +2332,6 @@
           }
         };
 
-        // 7. MULTI-ROW STACKED TIMELINE + SMOOTH WINDOW-BOUND CORNER DRAG + VERTICAL LAYER SHIFT
         function packRows(items) {
           const ends = [];
           return items.map(it => {
@@ -2562,7 +2528,6 @@
           endEl.textContent = 'End • + Add'; endEl.onclick = () => $('mediaInput')?.click(); lv.appendChild(endEl);
         };
 
-        // 8. DIRECT TOOLBAR BUTTONS: 📚 Layers, ⇅ Switch Track, ❄️ Freeze Frame
         const _v10RenderToolbar = renderToolbar;
         renderToolbar = function() {
           _v10RenderToolbar();
@@ -2573,7 +2538,6 @@
           vnToolbar.insertBefore(mkB('❄️', 'Freeze', freezeFrameSelected), ref);
         };
 
-        // 9. KEYFRAME PREV/NEXT JUMP
         const _v10OpenTray = openToolTray;
         openToolTray = function(id) {
           _v10OpenTray(id);
@@ -2659,7 +2623,6 @@
 
         const clipDurOf = c => typeof getClipDuration === 'function' ? getClipDuration(c) : Math.max(0.3, ((c.sourceEnd || 4) - (c.sourceStart || 0)) / (c.speed || 1));
 
-        // 1. FIX MULTI-ROW STACKED TIMELINE (NO MORE OVERLAPPING OVERLAY ROWS!)
         const _v11RenderTimeline = renderTimeline;
         let _lastOvCount = state.overlays.length;
         renderTimeline = function() {
@@ -2719,7 +2682,6 @@
           if (trIcons && tlScroll) trIcons.scrollTop = tlScroll.scrollTop;
         };
 
-        // 2. 2-FINGER PINCH-TO-ZOOM ON TIMELINE (LIKE INSHOT — SCALE 6 to 220 px/sec)
         if (tlScroll && !tlScroll.__iePinchBound) {
           tlScroll.__iePinchBound = true;
           let pinching = false, startDist = 1, startPx = 30, anchorTime = 0, rafPending = false;
@@ -2786,7 +2748,6 @@
           flashZoom('Timeline Zoom: ' + Math.round((state.pxPerSec / 30) * 100) + '%');
         };
 
-        // 3. FIX CROP RENDERING (NO MORE STRETCHING — TRUE EDGE CROP IN PREVIEW + EXPORT!)
         const _wk12 = document.createElement('canvas'), _wk12G = _wk12.getContext('2d', { willReadFrequently: true });
         const _mk12 = document.createElement('canvas'), _mk12G = _mk12.getContext('2d');
 
@@ -2878,7 +2839,6 @@
           g.drawImage(_wk12, 0, 0); g.restore();
         };
 
-        // 4. INTERACTIVE MANUAL ON-SCREEN CROP BOX + ASPECT RATIO PRESETS
         const CROP_RATIOS = [
           { id: 'free', name: 'Free', r: 0 },
           { id: '1:1', name: '1:1', r: 1 },
@@ -3141,14 +3101,30 @@
         try { renderTimeline(); syncMonitor(false); } catch (_) {}
       };
 
-      const waitV11 = (tries = 0) => {
+      const waitV12 = (tries = 0) => {
         if (window.__ieV11Ready || tries > 30) bootV12();
-        else setTimeout(() => waitV11(tries + 1), 25);
+        else setTimeout(() => waitV12(tries + 1), 25);
       };
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => waitV11(0), { once: true });
-      else waitV11(0);
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => waitV12(0), { once: true });
+      else waitV12(0);
     })();
 
+    window.IE = {
+      state, RATIOS, HINDI_FONTS, ENGLISH_FONTS, FILTERS, VIDEO_FX, TRANSITIONS, ANIMATIONS,
+      MASK_SHAPES, PRIVACY_BLUR_STICKERS, GLITCH_STICKERS, UNIVERSAL_STICKERS, BUILTIN_SFX, TEMPLATES,
+      MAX_TIMELINE_SEC, MAX_EXPORT_SEC, MAX_TOTAL_LAYERS, mediaPool,
+      toolTray, vnToolbar, videoPlayer, photoPlayer, viewportBox, overlayCtx, overlayCanvas,
+      uid, showToast, fmtTime, pushUndo, openModal, closeModal, triggerDirectSaveBar,
+      stopPlayback, getTotalDuration, getClipSchedule, getSelectedItem, selectItem, ensureEditableVisual,
+      setChromaBallVisible, evalKeyframes, computeCssFilter, drawBackgroundCanvas, renderOverlaysCanvas,
+      drawFxOverlay, runSmoothExport, addAudioFile, addMediaFiles, addColorCanvasClip,
+      renderToolbar: () => renderToolbar(), renderTimeline: () => renderTimeline(),
+      syncMonitor: (f) => syncMonitor(f), openToolTray: (id) => openToolTray(id), closeToolTray: () => closeToolTray(),
+      getOpenToolTray: () => openToolTray, setOpenToolTray: (fn) => { openToolTray = fn; },
+      getRenderToolbar: () => renderToolbar, setRenderToolbar: (fn) => { renderToolbar = fn; },
+      getRenderTimeline: () => renderTimeline, setRenderTimeline: (fn) => { renderTimeline = fn; },
+      getSyncMonitor: () => syncMonitor, setSyncMonitor: (fn) => { syncMonitor = fn; }
+    };
  })();
   </script>
 </body>
