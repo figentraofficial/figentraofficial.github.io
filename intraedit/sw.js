@@ -1,9 +1,9 @@
-const CACHE_NAME = 'intraedit-cache-v12';
+const CACHE_NAME = 'intraedit-cache-v13';
 const CORE_FILES = [
   './',
   './index.html',
   './manifest.json',
-  './assets-config.js',
+  './packs/core-upgrade.js',
   './icon-192.png',
   './icon-512.png'
 ];
