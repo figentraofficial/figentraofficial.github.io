@@ -1,11 +1,11 @@
-const CACHE_NAME = 'intragraphic-cache-v5';
+const CACHE_NAME = 'intragraphic-cache-v6';
 const CORE_FILES = [
   './',
   './index.html',
   './manifest.json',
-  './assets-config.js',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './packs/core-upgrade.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -39,10 +39,7 @@ self.addEventListener('fetch', (event) => {
     url.hostname === 'fonts.gstatic.com' ||
     url.hostname === 'cdn.jsdelivr.net'
   ) {
-    const req = isSameOrigin
-      ? new Request(event.request.url, { cache: 'no-cache' })
-      : event.request;
-
+    const req = isSameOrigin ? new Request(event.request.url, { cache: 'no-cache' }) : event.request;
     event.respondWith(
       fetch(req)
         .then((res) => {
