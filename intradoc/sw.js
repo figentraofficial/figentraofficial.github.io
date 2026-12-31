@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intradoc-cache-v12-final';
+const CACHE_NAME = 'intradoc-cache-v13-final';
 const CORE_FILES = [
   './',
   './index.html',
