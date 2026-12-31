@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intraedit-cache-v16';
+const CACHE_NAME = 'intraedit-cache-v18';
 const CORE_FILES = [
   './',
   './index.html',
@@ -6,6 +6,13 @@ const CORE_FILES = [
   './packs/core-upgrade.js',
   './packs/fonts-text-pack.js',
   './packs/fx-filters-pack.js',
+  './packs/transitions-anim-pack.js',
+  './packs/security-tech-pack.js',
+  './packs/audio-sfx-pack.js',
+  './packs/shapes-templates-pack.js',
+  './packs/backgrounds-pack.js',
+  './packs/elements-pack-1.js',
+  './packs/maps-pack.js',
   './icon-192.png',
   './icon-512.png'
 ];
