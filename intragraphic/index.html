@@ -16,8 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Amita:wght@400;700&family=Bakbak+One&family=Baloo+2:wght@600;800&family=Gotu&family=Kalam:wght@400;700&family=Khand:wght@600;700&family=Laila:wght@500;700&family=Modak&family=Noto+Sans+Devanagari:wght@600;800&family=Rozha+One&family=Sura:wght@400;700&family=Teko:wght@500;700&family=Tillana:wght@600;700&family=Tiro+Devanagari+Hindi&family=Yatra+One&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alex+Brush&family=Amatic+SC:wght@700&family=Anton&family=Bangers&family=Bebas+Neue&family=Black+Ops+One&family=Bungee&family=Caveat:wght@700&family=Cinzel:wght@700&family=Dancing+Script:wght@700&family=Great+Vibes&family=Lobster&family=Montserrat:wght@700;900&family=Orbitron:wght@700;900&family=Oswald:wght@600;700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:wght@700;900&family=Poppins:wght@600;800&family=Righteous&family=Rubik+Mono+One&family=Russo+One&family=Satisfy&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
 
-  <!-- Figentra Cloud Assets Config (PNGs, Backgrounds, Posters, Shayari, Editable Templates) -->
-  <script src="./assets-config.js"></script>
+  <!-- Modular Packs Architecture (Zero Google Sheets in IntraGraphic) -->
   <!-- Lightweight On-Device PDF Export Library (Multi-page & Print-Ready PDF) -->
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
 
@@ -4605,7 +4604,6 @@
     window.addEventListener('resize', fitStage);
     (async () => {
       await loadSavedCustomFontsAndStyles();
-      loadCloudAssets();
       const auto = localStorage.getItem('intragraphic_autosave');
       if (auto) {
         try {
@@ -4734,7 +4732,7 @@
           const btn = document.createElement('button');
           btn.className = 'act-btn';
           btn.innerHTML = '<span class="ic">📐</span><span class="lb">Size/Ratio</span>';
-          btn.onclick = openCanvasRatioModal;
+          btn.onclick = () => (window.IG_HUB && window.IG_HUB.openSmartRatioModal ? window.IG_HUB.openSmartRatioModal() : openCanvasRatioModal());
           actionStrip.insertBefore(btn, actionStrip.firstChild);
         }
       };
@@ -5322,7 +5320,52 @@
       } catch (_) {}
     })();
 
+    /* ==================== MODULAR PACKS BRIDGE (ZERO REGRESSION) ==================== */
+    state.cloudAssets = { pngs: [], backgrounds: [], templates: [], posters: [], shayari: [] };
+    window.IG = {
+      state, canvas, ctx, actionStrip, toolTray, modalCard, modalBackdrop,
+      HINDI_FONTS, ENGLISH_FONTS, FILTERS, BUILTIN_STICKERS, MATTER_LIBRARY, TEXT_STYLE_PRESETS, QUICK_COLORS,
+      get fitStage() { return fitStage; }, set fitStage(fn) { fitStage = fn; },
+      get requestRender() { return requestRender; },
+      get pushHistory() { return pushHistory; },
+      get restoreSnapshot() { return restoreSnapshot; },
+      get serializePage() { return serializePage; },
+      get serializeProjectFull() { return serializeProjectFull; },
+      get selectLayer() { return selectLayer; },
+      get getSelected() { return getSelected; },
+      get addTextLayer() { return addTextLayer; },
+      get addImageLayerFromSrc() { return addImageLayerFromSrc; },
+      get addShapeOrArrowLayer() { return addShapeOrArrowLayer; },
+      get openToolTray() { return openToolTray; }, set openToolTray(fn) { openToolTray = fn; },
+      get closeToolTray() { return closeToolTray; },
+      get switchTab() { return switchTab; }, set switchTab(fn) { switchTab = fn; },
+      get renderActionStrip() { return renderActionStrip; }, set renderActionStrip(fn) { renderActionStrip = fn; },
+      get renderPageStrip() { return renderPageStrip; }, set renderPageStrip(fn) { renderPageStrip = fn; },
+      get addNewPage() { return addNewPage; }, set addNewPage(fn) { addNewPage = fn; },
+      get openModal() { return openModal; },
+      get closeModal() { return closeModal; },
+      get showToast() { return showToast; },
+      get downloadBlob() { return downloadBlob; }, set downloadBlob(fn) { downloadBlob = fn; },
+      get loadImage() { return loadImage; },
+      get uid() { return uid; },
+      get defaultFx() { return defaultFx; },
+      get renderToContext() { return renderToContext; }, set renderToContext(fn) { renderToContext = fn; },
+      get buildCssFilter() { return buildCssFilter; }, set buildCssFilter(fn) { buildCssFilter = fn; },
+      get applyShapePath() { return applyShapePath; },
+      get getLayerBounds() { return getLayerBounds; },
+      get openEraserModal() { return openEraserModal; },
+      get openCropMaskModal() { return openCropMaskModal; },
+      get promptSaveProject() { return promptSaveProject; },
+      get exportPlpFile() { return exportPlpFile; },
+      get resetBlankCanvas() { return resetBlankCanvas; },
+      get recordRecentFont() { return recordRecentFont; },
+      get deleteSelectedLayer() { return deleteSelectedLayer; },
+      get duplicateSelectedLayer() { return duplicateSelectedLayer; },
+      get updateQuickPill() { return updateQuickPill; }, set updateQuickPill(fn) { updateQuickPill = fn; },
+      get getTargetFxObj() { return getTargetFxObj; }
+    };
   })();
   </script>
+  <script src="./packs/core-upgrade.js"></script>
 </body>
 </html>
