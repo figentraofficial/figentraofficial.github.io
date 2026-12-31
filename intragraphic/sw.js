@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intragraphic-cache-v20';
+const CACHE_NAME = 'intragraphic-cache-v21';
 const CORE_FILES = [
   './',
   './index.html',
