@@ -1,8 +1,15 @@
-const CACHE_NAME = 'intradoc-cache-v10';
+const CACHE_NAME = 'intradoc-cache-v12-final';
 const CORE_FILES = [
   './',
   './index.html',
   './manifest.json',
+  './packs/core-upgrade.js',
+  './packs/resize-bg-pack.js',
+  './packs/cyber-office-pack.js',
+  './packs/calc-core-pack.js',
+  './packs/calc-daily-finance.js',
+  './packs/calc-land-study-eng.js',
+  './packs/calc-pro-niche.js',
   './icon-192.png',
   './icon-512.png'
 ];
