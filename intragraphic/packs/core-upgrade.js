@@ -1091,4 +1091,678 @@
   // Refresh UI immediately
   IG.renderActionStrip();
   IG.fitStage();
+
+  /* ==================== 10. CORE UPGRADE v2.5: 42+ PRO SHAPES, 26+ ARROWS, SHAPE/ARROW CROP, IMAGE CONVERT & CANVA-STYLE SMART FRAME REPLACE ==================== */
+  (() => {
+    const stCss = document.createElement('style');
+    stCss.textContent = `
+      .ps-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; max-height:148px; overflow-y:auto; padding:2px 0; margin-bottom:7px; }
+      .ps-tile { background:#1E293B; border:1px solid #334155; border-radius:9px; padding:5px 3px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:pointer; color:#E2E8F0; }
+      .ps-tile.active { border-color:#F97316; background:#2A2233; color:#FACC15; }
+      .ps-tile canvas { width:34px; height:28px; display:block; }
+      .ps-tile span { font-size:8.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+      .sf-modal { position:fixed; inset:0; background:#0B1120; display:none; flex-direction:column; z-index:90; }
+      .sf-modal.open { display:flex; }
+      .sf-stage { flex:1; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:none; padding:12px; }
+      #sfCanvas { max-width:94vw; max-height:52dvh; border-radius:8px; touch-action:none; display:block; box-shadow:0 12px 36px rgba(0,0,0,0.7); }
+      .sf-hint { position:absolute; top:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.92); border:1px solid #38BDF8; color:#BAE6FD; padding:4px 11px; border-radius:999px; font-size:10.5px; font-weight:800; pointer-events:none; white-space:nowrap; }
+      .sf-dock { background:#111827; border-top:1px solid #2D3B52; padding:9px 11px; max-height:42dvh; overflow-y:auto; }
+    `;
+    document.head.appendChild(stCss);
+
+    const PRO_SHAPES = [
+      ['rounded','Rounded'], ['rect','Square'], ['circle','Circle'], ['pill','Pill'],
+      ['triangle','Triangle'], ['tri_down','Tri Down'], ['tri_right','Play Tri'], ['diamond','Diamond'],
+      ['pentagon','Pentagon'], ['hexagon','Hexagon'], ['octagon','Octagon'], ['star','5-Star'],
+      ['star6','6-Star'], ['star8','8-Star'], ['starburst','Offer Burst'], ['seal','Badge Seal'],
+      ['heart','Heart'], ['arch','Royal Arch'], ['arch_pointed','Mughal Arch'], ['ribbon','Ribbon'],
+      ['ribbon_notch','Flag Tag'], ['tag','Price Tag'], ['shield','Shield'], ['crest','Royal Crest'],
+      ['bubble','Bubble L'], ['bubble_r','Bubble R'], ['cloud','Cloud'], ['wave','Wave Bot'],
+      ['wave_top','Wave Top'], ['parallelogram','Slant Bar'], ['trapezoid','Trapezoid'], ['chevron_box','Chevron'],
+      ['half_circle','Dome Half'], ['crescent','Crescent'], ['cross','Plus/Cross'], ['drop','Water Drop'],
+      ['leaf','Leaf'], ['ticket','Ticket'], ['blob1','Blob Art 1'], ['blob2','Blob Art 2'],
+      ['frame_cut','Tech Cut'], ['polaroid_card','Polaroid']
+    ];
+
+    const PRO_ARROWS = [
+      ['classic','Classic'], ['bold','Bold Block'], ['thin','Thin Slim'], ['double','Double ↔'],
+      ['chevron','Chevron'], ['double_chevron','Double >>'], ['triple_chevron','Triple >>>'], ['curved','Curve Up'],
+      ['curved_down','Curve Down'], ['swirl_loop','Swirl Loop'], ['u_turn','U-Turn'], ['hook_left','Hook Up 90°'],
+      ['hook_down','Hook Dn 90°'], ['s_curve','S-Wave'], ['zigzag','Zig-Zag'], ['growth_up','Growth Up'],
+      ['split_fork','Split Fork'], ['pointer','Sharp Dart'], ['notched','Notched'], ['ribbon_arrow','3D Ribbon'],
+      ['dashed_arrow','Dashed'], ['dotted_arrow','Dotted'], ['circular','Cycle Loop'], ['target_arrow','Pin Pointer'],
+      ['callout_arrow','Signpost'], ['hand_sketch','Hand Sketch']
+    ];
+
+    function renderMiniPreview(canvasEl, kind, id, col = '#F8FAFC') {
+      const g = canvasEl.getContext('2d');
+      const W = canvasEl.width, H = canvasEl.height;
+      g.clearRect(0, 0, W, H);
+      g.save();
+      g.translate(W / 2, H / 2);
+      const pw = W * 0.78, ph = H * 0.74;
+      if (kind === 'arrow' && IG.applyArrowPath) IG.applyArrowPath(g, id, pw, ph);
+      else if (IG.applyShapePath) IG.applyShapePath(g, id, pw, ph, 18);
+      g.fillStyle = col;
+      g.fill();
+      g.restore();
+    }
+
+    // Helper: Rasterize any Shape or Arrow (with color, gradient, photo fill, crop, border, shadow) into a PNG Image Layer (PixelLab Convert to Image!)
+    async function convertVectorLayerToImage(l) {
+      if (!l || (l.type !== 'shape' && l.type !== 'arrow') || !IG.drawShapeOrArrowLayer) return;
+      const pad = Math.ceil((l.strokeWidth || 0) + (l.shadowBlur || 0) * 1.5 + 12);
+      const cw = Math.max(40, Math.round(l.w + pad * 2));
+      const ch = Math.max(40, Math.round(l.h + pad * 2));
+      const c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      const g = c.getContext('2d');
+      g.translate(cw / 2, ch / 2);
+      IG.drawShapeOrArrowLayer(g, l);
+      const dataUrl = c.toDataURL('image/png');
+      const imgEl = await IG.loadImage(dataUrl).catch(() => null);
+      if (!imgEl) return;
+      const idx = IG.state.layers.findIndex(x => x.id === l.id);
+      const imgLayer = {
+        id: IG.uid(), type: 'image', name: (l.name || 'Shape') + ' (PNG)',
+        src: dataUrl, imgEl, x: l.x, y: l.y, w: cw, h: ch,
+        rotation: l.rotation || 0, opacity: l.opacity ?? 1,
+        skewX: l.skewX || 0, skewY: l.skewY || 0, flipX: false, flipY: false,
+        mask: 'none', borderWidth: 0, borderColor: '#FFFFFF',
+        featherBottom: 0, shadowBlur: 0, shadowColor: 'rgba(0,0,0,0.6)',
+        blend: l.blend || 'source-over', fx: IG.defaultFx(), locked: false, hidden: false
+      };
+      if (idx > -1) IG.state.layers.splice(idx, 1, imgLayer);
+      else IG.state.layers.push(imgLayer);
+      IG.selectLayer(imgLayer.id);
+      IG.pushHistory();
+      IG.requestRender();
+      IG.showToast('Converted to Image! Now you can Erase, Filter or Crop it');
+    }
+
+    // Hidden input for filling a photo inside a Shape/Arrow
+    const shapePhotoIn = document.createElement('input');
+    shapePhotoIn.type = 'file';
+    shapePhotoIn.accept = 'image/*';
+    shapePhotoIn.className = 'hidden-input';
+    document.body.appendChild(shapePhotoIn);
+    shapePhotoIn.onchange = e => {
+      const f = e.target.files?.[0];
+      const sel = IG.getSelected();
+      if (!f || !sel || (sel.type !== 'shape' && sel.type !== 'arrow')) return;
+      const r = new FileReader();
+      r.onload = () => {
+        sel.fillMode = 'image';
+        sel.useGradient = false;
+        sel.textureSrc = r.result;
+        sel.innerZoom = 1; sel.innerX = 0; sel.innerY = 0; sel.innerRot = 0;
+        if (IG.getCachedTexture) IG.getCachedTexture(r.result);
+        IG.pushHistory();
+        IG.requestRender();
+        IG.state.activeTool = null;
+        IG.openToolTray(sel.type === 'arrow' ? 'arrows_panel' : 'shapes_panel');
+        IG.showToast('Photo filled inside ' + sel.type + '! Adjust Zoom/Move below');
+      };
+      r.readAsDataURL(f);
+      e.target.value = '';
+    };
+
+    /* ==================== CANVA-STYLE SMART FRAME REPLACE & INSIDE-FRAME ADJUST STUDIO ==================== */
+    const smartReplaceIn = document.createElement('input');
+    smartReplaceIn.type = 'file';
+    smartReplaceIn.accept = 'image/*';
+    smartReplaceIn.className = 'hidden-input';
+    document.body.appendChild(smartReplaceIn);
+
+    smartReplaceIn.onchange = e => {
+      const f = e.target.files?.[0];
+      const sel = IG.getSelected();
+      if (!f || !sel || (sel.type !== 'image' && sel.type !== 'sticker')) return;
+      const r = new FileReader();
+      r.onload = async () => {
+        const dataUrl = r.result;
+        const imgEl = await IG.loadImage(dataUrl).catch(() => null);
+        if (!imgEl) { IG.showToast('Could not load image'); return; }
+        // Keep EXACT same frame x, y, w, h, mask, rotation, borderWidth, borderColor!
+        sel.src = dataUrl;
+        sel.imgEl = imgEl;
+        sel.frameFit = 'cover';
+        sel.frameZoom = 1;
+        sel.frameX = 0;
+        sel.frameY = 0;
+        sel.frameRot = 0;
+        sel.frameFlipX = false;
+        sel.frameFlipY = false;
+        sel.name = f.name.replace(/\.[^.]+$/, '').slice(0, 18) || 'Photo';
+        IG.pushHistory();
+        IG.requestRender();
+        IG.showToast('Replaced inside exact frame! Drag/Zoom to adjust');
+        openSmartFrameAdjustModal(sel);
+      };
+      r.readAsDataURL(f);
+      e.target.value = '';
+    };
+
+    // Build Interactive Canva-Style Inside-Frame Adjust Modal
+    const sfModal = document.createElement('div');
+    sfModal.className = 'sf-modal';
+    sfModal.id = 'smartFrameModal';
+    sfModal.innerHTML = `
+      <header class="topbar">
+        <div class="tb-group">
+          <button class="icon-btn" id="sfClose">✕</button>
+          <strong style="font-size:13.5px;">✂️ Adjust Photo &amp; Frame</strong>
+        </div>
+        <div class="tb-group">
+          <button class="btn blue sm" id="sfReplBtn">🔄 Replace</button>
+          <button class="btn teal sm" id="sfDone">Done ✓</button>
+        </div>
+      </header>
+      <div class="sf-stage" id="sfStage">
+        <div class="sf-hint">👆 1-Finger Drag Photo • 🤏 2-Finger Pinch Zoom</div>
+        <canvas id="sfCanvas" class="checkerboard"></canvas>
+      </div>
+      <div class="sf-dock">
+        <div class="sub-tabs" id="sfTabs">
+          <button class="sub-tab active" data-sft="photo">📷 Inside Photo (Crop/Zoom)</button>
+          <button class="sub-tab" data-sft="frame">⬡ Frame Size &amp; Shape</button>
+        </div>
+        <div id="sfPanePhoto">
+          <div class="row">
+            <div style="flex:1;"><div class="slider-head"><span>Photo Zoom</span><span id="sfZmV">100%</span></div>
+              <input type="range" id="sfZmSl" min="60" max="400" value="100" /></div>
+            <div style="flex:1;"><div class="slider-head"><span>Photo Rotate</span><span id="sfRtV">0°</span></div>
+              <input type="range" id="sfRtSl" min="-180" max="180" value="0" /></div>
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <button class="btn sm full" id="sfFlH">⇄ Flip Photo H</button>
+            <button class="btn sm full" id="sfFlV">⇅ Flip Photo V</button>
+            <button class="btn sm full" id="sfResetPhoto">↺ Center Fit</button>
+          </div>
+        </div>
+        <div id="sfPaneFrame" style="display:none;">
+          <div class="row">
+            <div style="flex:1;"><div class="slider-head"><span>Frame Width</span><span id="sfFWV">0px</span></div>
+              <input type="range" id="sfFWSl" min="80" max="1800" value="400" /></div>
+            <div style="flex:1;"><div class="slider-head"><span>Frame Height</span><span id="sfFHV">0px</span></div>
+              <input type="range" id="sfFHSl" min="80" max="1800" value="400" /></div>
+          </div>
+          <div class="row">
+            <div style="flex:1;"><div class="slider-head"><span>Roundness</span><span id="sfCRV">16%</span></div>
+              <input type="range" id="sfCRSl" min="0" max="50" value="16" /></div>
+            <div style="flex:1;"><div class="slider-head"><span>Border</span><span id="sfBWV">0px</span></div>
+              <input type="range" id="sfBWSl" min="0" max="28" value="0" /></div>
+            <input type="color" id="sfBCol" value="#FFFFFF" style="width:34px;height:28px;border:none;background:none;" />
+          </div>
+          <div style="font-size:10.5px;color:#94A3B8;font-weight:700;margin-bottom:4px;">Change Frame Shape (42 Shapes)</div>
+          <div class="ps-grid" id="sfShapeGrid" style="max-height:110px;"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(sfModal);
+
+    const sfCanvas = document.getElementById('sfCanvas');
+    const sfCtx = sfCanvas.getContext('2d');
+    let sfLayer = null;
+    let sfScale = 1, sfFrameW = 300, sfFrameH = 300;
+    const sfPtrs = new Map();
+    let sfDragStart = null, sfPinch = null;
+
+    function drawSfPreview() {
+      if (!sfLayer || !sfLayer.imgEl) return;
+      const maxBox = 440;
+      sfScale = Math.min(maxBox / Math.max(1, sfLayer.w), maxBox / Math.max(1, sfLayer.h));
+      sfFrameW = Math.max(80, Math.round(sfLayer.w * sfScale));
+      sfFrameH = Math.max(80, Math.round(sfLayer.h * sfScale));
+      const pad = 64;
+      sfCanvas.width = sfFrameW + pad * 2;
+      sfCanvas.height = sfFrameH + pad * 2;
+      const g = sfCtx, cx = sfCanvas.width / 2, cy = sfCanvas.height / 2;
+      g.clearRect(0, 0, sfCanvas.width, sfCanvas.height);
+
+      const img = sfLayer.imgEl;
+      const iw = img.naturalWidth || img.width || sfFrameW;
+      const ih = img.naturalHeight || img.height || sfFrameH;
+      const baseSc = Math.max(sfFrameW / Math.max(1, iw), sfFrameH / Math.max(1, ih));
+      const sc = baseSc * Math.max(0.4, sfLayer.frameZoom || 1);
+      const dw = iw * sc, dh = ih * sc;
+      const ox = ((sfLayer.frameX || 0) / 100) * sfFrameW;
+      const oy = ((sfLayer.frameY || 0) / 100) * sfFrameH;
+      const rot = ((sfLayer.frameRot || 0) * Math.PI) / 180;
+      const cRad = typeof sfLayer.cornerRadius === 'number' ? sfLayer.cornerRadius : 16;
+      const maskType = (sfLayer.mask && sfLayer.mask !== 'none') ? sfLayer.mask : 'rect';
+
+      // 1. Faint full image outside the frame (Canva-style crop context)
+      g.save();
+      g.translate(cx + ox, cy + oy);
+      g.rotate(rot);
+      g.scale(sfLayer.frameFlipX ? -1 : 1, sfLayer.frameFlipY ? -1 : 1);
+      g.globalAlpha = 0.28;
+      g.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      g.restore();
+
+      // 2. Crisp image clipped strictly inside the exact frame shape
+      g.save();
+      g.translate(cx, cy);
+      IG.applyShapePath(g, maskType, sfFrameW, sfFrameH, cRad);
+      g.clip();
+      g.translate(ox, oy);
+      g.rotate(rot);
+      g.scale(sfLayer.frameFlipX ? -1 : 1, sfLayer.frameFlipY ? -1 : 1);
+      g.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      g.restore();
+
+      // 3. Highlight Frame Outline
+      g.save();
+      g.translate(cx, cy);
+      IG.applyShapePath(g, maskType, sfFrameW, sfFrameH, cRad);
+      g.strokeStyle = '#38BDF8';
+      g.lineWidth = 3;
+      g.stroke();
+      g.restore();
+    }
+
+    function openSmartFrameAdjustModal(layer) {
+      if (!layer || !layer.imgEl) { IG.showToast('Select an image first'); return; }
+      sfLayer = layer;
+      if (layer.frameFit !== 'cover') {
+        layer.frameFit = 'cover';
+        layer.frameZoom = layer.frameZoom || 1;
+        layer.frameX = layer.frameX || 0;
+        layer.frameY = layer.frameY || 0;
+        layer.frameRot = layer.frameRot || 0;
+      }
+      if (typeof layer.cornerRadius !== 'number') layer.cornerRadius = 16;
+
+      document.getElementById('sfZmSl').value = Math.round((layer.frameZoom || 1) * 100);
+      document.getElementById('sfZmV').textContent = Math.round((layer.frameZoom || 1) * 100) + '%';
+      document.getElementById('sfRtSl').value = Math.round(layer.frameRot || 0);
+      document.getElementById('sfRtV').textContent = Math.round(layer.frameRot || 0) + '°';
+
+      const maxDim = Math.max(IG.state.width, IG.state.height, layer.w, layer.h, 1200);
+      document.getElementById('sfFWSl').max = maxDim;
+      document.getElementById('sfFHSl').max = maxDim;
+      document.getElementById('sfFWSl').value = Math.round(layer.w);
+      document.getElementById('sfFWV').textContent = Math.round(layer.w) + 'px';
+      document.getElementById('sfFHSl').value = Math.round(layer.h);
+      document.getElementById('sfFHV').textContent = Math.round(layer.h) + 'px';
+      document.getElementById('sfCRSl').value = Math.round(layer.cornerRadius);
+      document.getElementById('sfCRV').textContent = Math.round(layer.cornerRadius) + '%';
+      document.getElementById('sfBWSl').value = Math.round(layer.borderWidth || 0);
+      document.getElementById('sfBWV').textContent = Math.round(layer.borderWidth || 0) + 'px';
+      document.getElementById('sfBCol').value = layer.borderColor || '#FFFFFF';
+
+      const grid = document.getElementById('sfShapeGrid');
+      const curMask = layer.mask || 'none';
+      grid.innerHTML = `<button class="ps-tile ${curMask === 'none' ? 'active' : ''}" data-sfm="none"><canvas width="44" height="34"></canvas><span>Rect</span></button>` +
+        PRO_SHAPES.map(([id, lb]) => `<button class="ps-tile ${curMask === id ? 'active' : ''}" data-sfm="${id}"><canvas width="44" height="34"></canvas><span>${lb}</span></button>`).join('');
+      grid.querySelectorAll('.ps-tile').forEach(tile => {
+        const mid = tile.dataset.sfm;
+        renderMiniPreview(tile.querySelector('canvas'), 'shape', mid === 'none' ? 'rect' : mid, mid === curMask ? '#FACC15' : '#CBD5E1');
+        tile.onclick = () => {
+          sfLayer.mask = mid;
+          grid.querySelectorAll('.ps-tile').forEach(t => t.classList.toggle('active', t === tile));
+          drawSfPreview(); IG.requestRender();
+        };
+      });
+
+      sfModal.classList.add('open');
+      drawSfPreview();
+    }
+
+    sfCanvas.addEventListener('pointerdown', e => {
+      if (!sfLayer) return;
+      sfCanvas.setPointerCapture(e.pointerId);
+      sfPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (sfPtrs.size === 1) {
+        sfDragStart = { sx: e.clientX, sy: e.clientY, ox: sfLayer.frameX || 0, oy: sfLayer.frameY || 0 };
+      } else if (sfPtrs.size === 2) {
+        sfDragStart = null;
+        const [p1, p2] = Array.from(sfPtrs.values());
+        sfPinch = { dist: Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y)), z0: sfLayer.frameZoom || 1 };
+      }
+    });
+    sfCanvas.addEventListener('pointermove', e => {
+      if (!sfLayer || !sfPtrs.has(e.pointerId)) return;
+      sfPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const rect = sfCanvas.getBoundingClientRect();
+      const dispScaleX = sfCanvas.width / Math.max(1, rect.width);
+      const dispScaleY = sfCanvas.height / Math.max(1, rect.height);
+      if (sfPtrs.size === 2 && sfPinch) {
+        const [p1, p2] = Array.from(sfPtrs.values());
+        const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        sfLayer.frameZoom = Number(Math.max(0.6, Math.min(4, sfPinch.z0 * (d / sfPinch.dist))).toFixed(2));
+        document.getElementById('sfZmSl').value = Math.round(sfLayer.frameZoom * 100);
+        document.getElementById('sfZmV').textContent = Math.round(sfLayer.frameZoom * 100) + '%';
+        drawSfPreview(); IG.requestRender();
+      } else if (sfPtrs.size === 1 && sfDragStart) {
+        const dx = (e.clientX - sfDragStart.sx) * dispScaleX;
+        const dy = (e.clientY - sfDragStart.sy) * dispScaleY;
+        sfLayer.frameX = Math.max(-120, Math.min(120, Math.round(sfDragStart.ox + (dx / Math.max(40, sfFrameW)) * 100)));
+        sfLayer.frameY = Math.max(-120, Math.min(120, Math.round(sfDragStart.oy + (dy / Math.max(40, sfFrameH)) * 100)));
+        drawSfPreview(); IG.requestRender();
+      }
+    });
+    const endSfPtr = e => { sfPtrs.delete(e.pointerId); if (sfPtrs.size < 2) sfPinch = null; if (!sfPtrs.size) sfDragStart = null; };
+    sfCanvas.addEventListener('pointerup', endSfPtr);
+    sfCanvas.addEventListener('pointercancel', endSfPtr);
+
+    document.querySelectorAll('#sfTabs .sub-tab').forEach(b => b.onclick = () => {
+      document.querySelectorAll('#sfTabs .sub-tab').forEach(x => x.classList.toggle('active', x === b));
+      document.getElementById('sfPanePhoto').style.display = b.dataset.sft === 'photo' ? 'block' : 'none';
+      document.getElementById('sfPaneFrame').style.display = b.dataset.sft === 'frame' ? 'block' : 'none';
+    });
+    document.getElementById('sfZmSl').oninput = e => { if (!sfLayer) return; sfLayer.frameZoom = Number(e.target.value) / 100; document.getElementById('sfZmV').textContent = e.target.value + '%'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfRtSl').oninput = e => { if (!sfLayer) return; sfLayer.frameRot = Number(e.target.value); document.getElementById('sfRtV').textContent = e.target.value + '°'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfFlH').onclick = () => { if (!sfLayer) return; sfLayer.frameFlipX = !sfLayer.frameFlipX; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfFlV').onclick = () => { if (!sfLayer) return; sfLayer.frameFlipY = !sfLayer.frameFlipY; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfResetPhoto').onclick = () => {
+      if (!sfLayer) return;
+      sfLayer.frameZoom = 1; sfLayer.frameX = 0; sfLayer.frameY = 0; sfLayer.frameRot = 0; sfLayer.frameFlipX = false; sfLayer.frameFlipY = false;
+      document.getElementById('sfZmSl').value = 100; document.getElementById('sfZmV').textContent = '100%';
+      document.getElementById('sfRtSl').value = 0; document.getElementById('sfRtV').textContent = '0°';
+      drawSfPreview(); IG.requestRender();
+    };
+    document.getElementById('sfFWSl').oninput = e => { if (!sfLayer) return; sfLayer.w = Number(e.target.value); document.getElementById('sfFWV').textContent = sfLayer.w + 'px'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfFHSl').oninput = e => { if (!sfLayer) return; sfLayer.h = Number(e.target.value); document.getElementById('sfFHV').textContent = sfLayer.h + 'px'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfCRSl').oninput = e => { if (!sfLayer) return; sfLayer.cornerRadius = Number(e.target.value); if (!sfLayer.mask || sfLayer.mask === 'none' || sfLayer.mask === 'rect') sfLayer.mask = 'rounded'; document.getElementById('sfCRV').textContent = sfLayer.cornerRadius + '%'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfBWSl').oninput = e => { if (!sfLayer) return; sfLayer.borderWidth = Number(e.target.value); document.getElementById('sfBWV').textContent = sfLayer.borderWidth + 'px'; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfBCol').oninput = e => { if (!sfLayer) return; sfLayer.borderColor = e.target.value; drawSfPreview(); IG.requestRender(); };
+    document.getElementById('sfReplBtn').onclick = () => { sfModal.classList.remove('open'); smartReplaceIn.click(); };
+    document.getElementById('sfClose').onclick = () => { sfModal.classList.remove('open'); IG.requestRender(); };
+    document.getElementById('sfDone').onclick = () => { sfModal.classList.remove('open'); IG.pushHistory(); IG.requestRender(); IG.showToast('Frame & Photo updated!'); };
+
+    IG_HUB.replaceSelectedPhoto = () => smartReplaceIn.click();
+    IG_HUB.openSmartFrameAdjustModal = openSmartFrameAdjustModal;
+
+    // Add Always-Available "🔄 Replace" & "✂️ Frame Fit" buttons to Floating Quick Pill!
+    const qpEdit = document.getElementById('qpEdit');
+    let qpRep = document.getElementById('qpSmartReplace');
+    if (!qpRep && qpEdit) {
+      qpRep = document.createElement('button');
+      qpRep.className = 'qp-btn teal';
+      qpRep.id = 'qpSmartReplace';
+      qpRep.textContent = '🔄 Replace';
+      qpRep.style.display = 'none';
+      qpRep.onclick = () => smartReplaceIn.click();
+      qpEdit.insertAdjacentElement('afterend', qpRep);
+    }
+    let qpFit = document.getElementById('qpFrameFit');
+    if (!qpFit && qpRep) {
+      qpFit = document.createElement('button');
+      qpFit.className = 'qp-btn';
+      qpFit.id = 'qpFrameFit';
+      qpFit.textContent = '✂️ Frame Fit';
+      qpFit.style.display = 'none';
+      qpFit.onclick = () => { const s = IG.getSelected(); if (s && (s.type === 'image' || s.type === 'sticker')) openSmartFrameAdjustModal(s); };
+      qpRep.insertAdjacentElement('afterend', qpFit);
+    }
+
+    const _v20UpdateQuickPill = IG.updateQuickPill;
+    IG.updateQuickPill = function () {
+      _v20UpdateQuickPill();
+      const sel = IG.getSelected();
+      const showImgBtns = !!(sel && !IG.state.drawMode && !IG.state.cleanPreview && (sel.type === 'image' || sel.type === 'sticker'));
+      if (qpRep) qpRep.style.display = showImgBtns ? 'inline-flex' : 'none';
+      if (qpFit) qpFit.style.display = showImgBtns ? 'inline-flex' : 'none';
+    };
+
+    /* ==================== PRO SHAPES & PRO ARROWS UNIFIED STUDIO (COLOR, MULTI-GRAD, CROP, ADJUST, PHOTO FILL, CONVERT TO IMAGE) ==================== */
+    function renderVectorStudio(kind, tray, head, bindDone, startSub = 'pick') {
+      const isArrow = kind === 'arrow';
+      const list = isArrow ? PRO_ARROWS : PRO_SHAPES;
+      let sel = IG.getSelected();
+      if (!sel || sel.type !== kind) sel = null;
+      let sub = sel ? startSub : 'pick';
+      if (!sel && sub !== 'pick') sub = 'pick';
+
+      const drawStudio = () => {
+        sel = IG.getSelected();
+        if (!sel || sel.type !== kind) sel = null;
+        if (!sel && sub !== 'pick') sub = 'pick';
+        const cr = sel ? (sel.crop || (sel.crop = { top: 0, right: 0, bottom: 0, left: 0 })) : { top: 0, right: 0, bottom: 0, left: 0 };
+        const mode = sel ? (sel.fillMode || (sel.useGradient ? 'gradient' : 'solid')) : 'solid';
+
+        tray.innerHTML = head(isArrow ? `➤ Pro Arrows Studio (${PRO_ARROWS.length} Unique)` : `⬡ PixelLab Pro Shapes (${PRO_SHAPES.length} Shapes)`) + `
+          <div class="sub-tabs" id="vsTabs">
+            <button class="sub-tab ${sub === 'pick' ? 'active' : ''}" data-vst="pick">${isArrow ? '➤ Arrows (26)' : '⬡ Shapes (42)'}</button>
+            <button class="sub-tab ${sub === 'color' ? 'active' : ''}" data-vst="color" ${sel ? '' : 'disabled'}>🎨 Color/Grad</button>
+            <button class="sub-tab ${sub === 'crop' ? 'active' : ''}" data-vst="crop" ${sel ? '' : 'disabled'}>✂️ Crop/Adjust</button>
+            <button class="sub-tab ${sub === 'photo' ? 'active' : ''}" data-vst="photo" ${sel ? '' : 'disabled'}>🖼️ Photo/Convert</button>
+          </div>
+          <div id="vsBody"></div>
+        `;
+
+        const body = document.getElementById('vsBody');
+        tray.querySelectorAll('#vsTabs .sub-tab').forEach(b => b.onclick = () => {
+          if (b.disabled) { IG.showToast(`Tap any ${kind} first to edit!`); return; }
+          sub = b.dataset.vst; drawStudio();
+        });
+
+        if (sub === 'pick') {
+          const curId = sel ? (isArrow ? sel.arrowStyle : sel.shape) : '';
+          body.innerHTML = `
+            <div style="font-size:10.5px;color:#94A3B8;margin-bottom:5px;">${sel ? `Tap to switch selected ${kind} style, or ` : `Tap any ${kind} to add to canvas:`}${sel ? `<button class="mini-pill" id="vsAddNewBtn" style="margin-left:4px;background:#F97316;border-color:#F97316;">+ Add New</button>` : ''}</div>
+            <div class="ps-grid" id="vsGrid">
+              ${list.map(([id, lb]) => `<button class="ps-tile ${curId === id ? 'active' : ''}" data-vid="${id}"><canvas width="44" height="34"></canvas><span>${lb}</span></button>`).join('')}
+            </div>
+            ${sel ? `<div class="row" style="margin-bottom:0;">
+              <button class="btn sm primary full" id="vsGoColor">🎨 Color/Multi</button>
+              <button class="btn sm teal full" id="vsGoCrop">✂️ Crop/Size</button>
+              <button class="btn sm blue full" id="vsGoPhoto">🖼️ Photo Fill</button>
+            </div>` : ''}
+          `;
+          body.querySelectorAll('.ps-tile').forEach(tile => {
+            const vid = tile.dataset.vid;
+            renderMiniPreview(tile.querySelector('canvas'), kind, vid, vid === curId ? '#FACC15' : '#E2E8F0');
+            tile.onclick = () => {
+              if (sel) {
+                if (isArrow) sel.arrowStyle = vid; else sel.shape = vid;
+                sel.name = (isArrow ? 'Arrow: ' : 'Shape: ') + vid.toUpperCase();
+                IG.pushHistory(); IG.requestRender(); drawStudio();
+              } else {
+                IG.addShapeOrArrowLayer(kind, vid);
+                drawStudio();
+              }
+            };
+          });
+          const addNew = document.getElementById('vsAddNewBtn');
+          if (addNew) addNew.onclick = () => { IG.addShapeOrArrowLayer(kind, isArrow ? 'curved' : 'rounded'); drawStudio(); };
+          if (document.getElementById('vsGoColor')) document.getElementById('vsGoColor').onclick = () => { sub = 'color'; drawStudio(); };
+          if (document.getElementById('vsGoCrop')) document.getElementById('vsGoCrop').onclick = () => { sub = 'crop'; drawStudio(); };
+          if (document.getElementById('vsGoPhoto')) document.getElementById('vsGoPhoto').onclick = () => { sub = 'photo'; drawStudio(); };
+        }
+
+        else if (sub === 'color' && sel) {
+          body.innerHTML = `
+            <div class="scroll-row" style="margin-bottom:7px;">
+              <button class="btn sm ${mode === 'solid' ? 'active' : ''}" data-fm="solid">Solid</button>
+              <button class="btn sm ${mode === 'gradient' ? 'active' : ''}" data-fm="gradient">Multi-Grad</button>
+              <button class="btn sm ${mode === 'radial' ? 'active' : ''}" data-fm="radial">Radial</button>
+              <button class="btn sm ${mode === 'none' ? 'active' : ''}" data-fm="none">Transparent</button>
+              <button class="btn sm ${sel.neon ? 'active' : ''}" id="vsNeon">✨ Neon</button>
+            </div>
+            <div class="row">
+              <span style="font-size:10.5px;color:#94A3B8;">Fill:</span>
+              <input type="color" id="vsC1" value="${sel.color || '#3B82F6'}" style="width:34px;height:28px;border:none;background:none;" />
+              ${(mode === 'gradient' || mode === 'radial') ? `
+                <input type="color" id="vsC2" value="${sel.color2 || '#FACC15'}" style="width:34px;height:28px;border:none;background:none;" />
+                <input type="color" id="vsC3" value="${sel.color3 || '#EF4444'}" style="width:34px;height:28px;border:none;background:none;" />
+                <button class="btn sm" id="vsTogC3">${sel.color3 ? '2-Col' : '+ 3rd'}</button>
+              ` : ''}
+              <span style="font-size:10.5px;color:#94A3B8;margin-left:auto;">Border:</span>
+              <input type="color" id="vsSC" value="${sel.strokeColor || '#FFFFFF'}" style="width:34px;height:28px;border:none;background:none;" />
+            </div>
+            ${mode === 'gradient' ? `<div class="slider-row"><div class="slider-head"><span>Gradient Angle</span><span id="vsAngV">${sel.gradAngle ?? 45}°</span></div><input type="range" id="vsAngSl" min="0" max="360" value="${sel.gradAngle ?? 45}" /></div>` : ''}
+            <div class="row">
+              <div style="flex:1;"><div class="slider-head"><span>Border Size</span><span id="vsSWV">${sel.strokeWidth || 0}px</span></div><input type="range" id="vsSW" min="0" max="28" value="${sel.strokeWidth || 0}" /></div>
+              <div style="flex:1;"><div class="slider-head"><span>Shadow/Glow</span><span id="vsSBV">${sel.shadowBlur || 0}</span></div><input type="range" id="vsSB" min="0" max="45" value="${sel.shadowBlur || 0}" /></div>
+            </div>
+            <div class="swatch-grid">${IG.QUICK_COLORS.map(c => `<button class="swatch" style="background:${c}" data-vsw="${c}"></button>`).join('')}</div>
+          `;
+          body.querySelectorAll('[data-fm]').forEach(b => b.onclick = () => {
+            const fm = b.dataset.fm;
+            sel.fillMode = fm;
+            sel.useGradient = fm === 'gradient';
+            if (fm === 'none' && !sel.strokeWidth) sel.strokeWidth = 6;
+            IG.requestRender(); drawStudio();
+          });
+          document.getElementById('vsNeon').onclick = () => { sel.neon = !sel.neon; if (sel.neon && !sel.shadowBlur) sel.shadowBlur = 22; IG.requestRender(); drawStudio(); };
+          document.getElementById('vsC1').oninput = e => { sel.color = e.target.value; if (sel.fillMode === 'none') sel.fillMode = 'solid'; IG.requestRender(); };
+          if (document.getElementById('vsC2')) document.getElementById('vsC2').oninput = e => { sel.color2 = e.target.value; IG.requestRender(); };
+          if (document.getElementById('vsC3')) document.getElementById('vsC3').oninput = e => { sel.color3 = e.target.value; IG.requestRender(); };
+          if (document.getElementById('vsTogC3')) document.getElementById('vsTogC3').onclick = () => { sel.color3 = sel.color3 ? '' : '#EF4444'; IG.requestRender(); drawStudio(); };
+          if (document.getElementById('vsAngSl')) document.getElementById('vsAngSl').oninput = e => { sel.gradAngle = Number(e.target.value); document.getElementById('vsAngV').textContent = sel.gradAngle + '°'; IG.requestRender(); };
+          document.getElementById('vsSC').oninput = e => { sel.strokeColor = e.target.value; if (!sel.strokeWidth) sel.strokeWidth = 4; IG.requestRender(); };
+          document.getElementById('vsSW').oninput = e => { sel.strokeWidth = Number(e.target.value); document.getElementById('vsSWV').textContent = sel.strokeWidth + 'px'; IG.requestRender(); };
+          document.getElementById('vsSB').oninput = e => { sel.shadowBlur = Number(e.target.value); document.getElementById('vsSBV').textContent = sel.shadowBlur; IG.requestRender(); };
+          body.querySelectorAll('[data-vsw]').forEach(s => s.onclick = () => { sel.color = s.dataset.vsw; if (sel.fillMode === 'none') sel.fillMode = 'solid'; document.getElementById('vsC1').value = s.dataset.vsw; IG.requestRender(); });
+        }
+
+        else if (sub === 'crop' && sel) {
+          const maxD = Math.max(IG.state.width, IG.state.height, sel.w, sel.h, 1200);
+          body.innerHTML = `
+            <div class="row">
+              <div style="flex:1;"><div class="slider-head"><span>Width</span><span id="vsWV">${Math.round(sel.w)}px</span></div><input type="range" id="vsWSl" min="40" max="${maxD}" value="${Math.round(sel.w)}" /></div>
+              <div style="flex:1;"><div class="slider-head"><span>Height</span><span id="vsHV">${Math.round(sel.h)}px</span></div><input type="range" id="vsHSl" min="30" max="${maxD}" value="${Math.round(sel.h)}" /></div>
+            </div>
+            ${!isArrow ? `<div class="slider-row"><div class="slider-head"><span>Corner Radius (Rounded)</span><span id="vsCRV">${sel.cornerRadius ?? 16}%</span></div><input type="range" id="vsCRSl" min="0" max="50" value="${sel.cornerRadius ?? 16}" /></div>` : ''}
+            <div class="scroll-row" style="margin-bottom:6px;">
+              <button class="btn sm" id="vsFlH">⇄ Flip H</button>
+              <button class="btn sm" id="vsFlV">⇅ Flip V</button>
+              <button class="btn sm" data-vcp="0,0,50,0">Half Top</button>
+              <button class="btn sm" data-vcp="50,0,0,0">Half Bot</button>
+              <button class="btn sm" data-vcp="0,50,0,0">Half Left</button>
+              <button class="btn sm" data-vcp="0,0,0,50">Half Right</button>
+              <button class="btn sm" data-vcp="0,0,0,0">↺ Reset Crop</button>
+            </div>
+            <div class="row">
+              <div style="flex:1;"><div class="slider-head"><span>Crop Top</span><span id="vcTV">${cr.top || 0}%</span></div><input type="range" data-vck="top" min="0" max="80" value="${cr.top || 0}" /></div>
+              <div style="flex:1;"><div class="slider-head"><span>Crop Bottom</span><span id="vcBV">${cr.bottom || 0}%</span></div><input type="range" data-vck="bottom" min="0" max="80" value="${cr.bottom || 0}" /></div>
+            </div>
+            <div class="row" style="margin-bottom:0;">
+              <div style="flex:1;"><div class="slider-head"><span>Crop Left</span><span id="vcLV">${cr.left || 0}%</span></div><input type="range" data-vck="left" min="0" max="80" value="${cr.left || 0}" /></div>
+              <div style="flex:1;"><div class="slider-head"><span>Crop Right</span><span id="vcRV">${cr.right || 0}%</span></div><input type="range" data-vck="right" min="0" max="80" value="${cr.right || 0}" /></div>
+            </div>
+          `;
+          document.getElementById('vsWSl').oninput = e => { sel.w = Number(e.target.value); document.getElementById('vsWV').textContent = sel.w + 'px'; IG.requestRender(); };
+          document.getElementById('vsHSl').oninput = e => { sel.h = Number(e.target.value); document.getElementById('vsHV').textContent = sel.h + 'px'; IG.requestRender(); };
+          if (document.getElementById('vsCRSl')) document.getElementById('vsCRSl').oninput = e => { sel.cornerRadius = Number(e.target.value); if (sel.shape === 'rect') sel.shape = 'rounded'; document.getElementById('vsCRV').textContent = sel.cornerRadius + '%'; IG.requestRender(); };
+          document.getElementById('vsFlH').onclick = () => { sel.flipX = !sel.flipX; IG.requestRender(); };
+          document.getElementById('vsFlV').onclick = () => { sel.flipY = !sel.flipY; IG.requestRender(); };
+          body.querySelectorAll('[data-vcp]').forEach(b => b.onclick = () => {
+            const [t, r, bt, l] = b.dataset.vcp.split(',').map(Number);
+            sel.crop = { top: t, right: r, bottom: bt, left: l };
+            IG.requestRender(); drawStudio();
+          });
+          body.querySelectorAll('[data-vck]').forEach(sl => sl.oninput = () => {
+            const k = sl.dataset.vck;
+            const opp = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[k];
+            const val = Math.min(85 - (sel.crop[opp] || 0), Number(sl.value));
+            sel.crop[k] = val; sl.value = val;
+            document.getElementById({ top: 'vcTV', bottom: 'vcBV', left: 'vcLV', right: 'vcRV' }[k]).textContent = val + '%';
+            IG.requestRender();
+          });
+        }
+
+        else if (sub === 'photo' && sel) {
+          const hasImg = sel.fillMode === 'image' && !!sel.textureSrc;
+          body.innerHTML = `
+            <div class="row">
+              <button class="btn blue full" id="vsFillPhotoBtn">${hasImg ? '🔄 Change Photo Inside' : '📷 Fill Photo Inside ' + (isArrow ? 'Arrow' : 'Shape')}</button>
+              ${hasImg ? `<button class="btn sm danger" id="vsClearImg">✕</button>` : ''}
+            </div>
+            ${hasImg ? `
+              <div class="row">
+                <div style="flex:1;"><div class="slider-head"><span>Photo Zoom</span><span id="viZV">${Math.round((sel.innerZoom || 1) * 100)}%</span></div><input type="range" id="viZ" min="60" max="350" value="${Math.round((sel.innerZoom || 1) * 100)}" /></div>
+                <div style="flex:1;"><div class="slider-head"><span>Rotate</span><span id="viRV">${sel.innerRot || 0}°</span></div><input type="range" id="viR" min="-180" max="180" value="${sel.innerRot || 0}" /></div>
+              </div>
+              <div class="row">
+                <div style="flex:1;"><div class="slider-head"><span>Move X</span><span id="viXV">${sel.innerX || 0}%</span></div><input type="range" id="viX" min="-80" max="80" value="${sel.innerX || 0}" /></div>
+                <div style="flex:1;"><div class="slider-head"><span>Move Y</span><span id="viYV">${sel.innerY || 0}%</span></div><input type="range" id="viY" min="-80" max="80" value="${sel.innerY || 0}" /></div>
+              </div>
+            ` : `<div style="font-size:11px;color:#94A3B8;margin-bottom:7px;">Put any gallery photo cleanly inside this ${kind} (like PixelLab Texture/Frame), or convert it into an editable PNG Image layer:</div>`}
+            <button class="btn teal full" id="vsConvertImgBtn">🖼️ Convert ${isArrow ? 'Arrow' : 'Shape'} to PNG Image Layer</button>
+          `;
+          document.getElementById('vsFillPhotoBtn').onclick = () => shapePhotoIn.click();
+          if (document.getElementById('vsClearImg')) document.getElementById('vsClearImg').onclick = () => { sel.fillMode = 'solid'; sel.textureSrc = null; IG.requestRender(); drawStudio(); };
+          if (document.getElementById('viZ')) document.getElementById('viZ').oninput = e => { sel.innerZoom = Number(e.target.value) / 100; document.getElementById('viZV').textContent = e.target.value + '%'; IG.requestRender(); };
+          if (document.getElementById('viR')) document.getElementById('viR').oninput = e => { sel.innerRot = Number(e.target.value); document.getElementById('viRV').textContent = e.target.value + '°'; IG.requestRender(); };
+          if (document.getElementById('viX')) document.getElementById('viX').oninput = e => { sel.innerX = Number(e.target.value); document.getElementById('viXV').textContent = e.target.value + '%'; IG.requestRender(); };
+          if (document.getElementById('viY')) document.getElementById('viY').oninput = e => { sel.innerY = Number(e.target.value); document.getElementById('viYV').textContent = e.target.value + '%'; IG.requestRender(); };
+          document.getElementById('vsConvertImgBtn').onclick = () => convertVectorLayerToImage(sel);
+        }
+
+        bindDone();
+      };
+      drawStudio();
+    }
+
+    // Hook Elements Action Strip to add "🔄 Replace" & "✂️ Frame Fit" for images, and "✂️ Crop/Edit" for shapes/arrows
+    const _v20Strip = IG.renderActionStrip;
+    IG.renderActionStrip = function () {
+      _v20Strip();
+      const st = IG.state, sel = IG.getSelected();
+      if (st.activeTab === 'objects') {
+        IG.actionStrip.querySelectorAll('.act-btn .lb').forEach(lb => {
+          if (lb.textContent === 'Shapes') lb.textContent = 'Shapes 42';
+          if (lb.textContent === 'Arrows') lb.textContent = 'Arrows 26';
+        });
+        const mkBtn = (ic, lb, fn) => {
+          const b = document.createElement('button');
+          b.className = 'act-btn';
+          b.innerHTML = `<span class="ic">${ic}</span><span class="lb">${lb}</span>`;
+          b.onclick = fn;
+          return b;
+        };
+        if (sel && (sel.type === 'image' || sel.type === 'sticker')) {
+          const ref = IG.actionStrip.children[5] || null;
+          IG.actionStrip.insertBefore(mkBtn('🔄', 'Replace', () => smartReplaceIn.click()), ref);
+          IG.actionStrip.insertBefore(mkBtn('✂️', 'Frame Fit', () => openSmartFrameAdjustModal(sel)), ref);
+        } else if (sel && (sel.type === 'shape' || sel.type === 'arrow')) {
+          const ref = IG.actionStrip.children[5] || null;
+          IG.actionStrip.insertBefore(mkBtn('✂️', 'Crop/Adj', () => {
+            st.activeTool = null;
+            IG.openToolTray(sel.type === 'arrow' ? 'arrows_crop' : 'shapes_crop');
+          }), ref);
+          IG.actionStrip.insertBefore(mkBtn('🖼️', 'Photo/PNG', () => {
+            st.activeTool = null;
+            IG.openToolTray(sel.type === 'arrow' ? 'arrows_photo' : 'shapes_photo');
+          }), ref);
+        }
+      }
+    };
+
+    // Hook openToolTray to route shapes_panel, arrows_panel, shape_style + direct crop/photo shortcuts
+    const _v20OpenTray = IG.openToolTray;
+    IG.openToolTray = async function (toolId) {
+      const st = IG.state, sel = IG.getSelected();
+      const head = (title) => `<div class="tray-head"><span class="tray-title">${title}</span><button class="tray-done" id="trayDoneBtn">✓ Done</button></div>`;
+      const bindDone = () => { const d = document.getElementById('trayDoneBtn'); if (d) d.onclick = () => { IG.pushHistory(); IG.closeToolTray(); }; };
+
+      if (toolId === 'shapes_panel' || toolId === 'shapes_crop' || toolId === 'shapes_photo') {
+        if (st.activeTool === toolId) { IG.closeToolTray(); return; }
+        st.activeTool = toolId; IG.toolTray.classList.add('open'); IG.renderActionStrip();
+        renderVectorStudio('shape', IG.toolTray, head, bindDone, toolId === 'shapes_crop' ? 'crop' : toolId === 'shapes_photo' ? 'photo' : 'pick');
+        return;
+      }
+      if (toolId === 'arrows_panel' || toolId === 'arrows_crop' || toolId === 'arrows_photo') {
+        if (st.activeTool === toolId) { IG.closeToolTray(); return; }
+        st.activeTool = toolId; IG.toolTray.classList.add('open'); IG.renderActionStrip();
+        renderVectorStudio('arrow', IG.toolTray, head, bindDone, toolId === 'arrows_crop' ? 'crop' : toolId === 'arrows_photo' ? 'photo' : 'pick');
+        return;
+      }
+      if (toolId === 'shape_style' && sel && (sel.type === 'shape' || sel.type === 'arrow')) {
+        if (st.activeTool === toolId) { IG.closeToolTray(); return; }
+        st.activeTool = toolId; IG.toolTray.classList.add('open'); IG.renderActionStrip();
+        renderVectorStudio(sel.type, IG.toolTray, head, bindDone, 'color');
+        return;
+      }
+      return _v20OpenTray(toolId);
+    };
+
+    IG.updateQuickPill();
+    IG.renderActionStrip();
+  })();
+
 })();
