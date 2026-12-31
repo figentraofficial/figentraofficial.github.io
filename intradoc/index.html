@@ -1101,6 +1101,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 6000);
       showToast('Saved: ' + filename);
+      try { window.dispatchEvent(new CustomEvent('intradoc:saved', { detail: { filename, size: blob?.size || 0 } })); } catch (_) {}
     }
 
     async function shareOrDownload(blob, filename, mime) {
@@ -2827,11 +2828,32 @@
     } else if (tParam && TOOLS.some(t => t.id === tParam)) {
       openTool(tParam);
     }
+    /* ==================== MODULAR PACKS BRIDGE (ZERO REGRESSION) ==================== */
+    window.IDOC = {
+      TOOLS, I18N,
+      get pinnedTools() { return pinnedTools; },
+      set pinnedTools(v) { pinnedTools = v; },
+      get activeCat() { return activeCat; },
+      set activeCat(v) { activeCat = v; },
+      applyLang, renderHomeGrid, openTool, goHome,
+      showToast, cleanName, baseNameNoExt, fmtBytes, yieldUI, todayStr,
+      ensurePdfJs, scrubPdfMeta, loadFileAsImage, downloadBlob, shareOrDownload,
+      setImageDpi, makeQrCanvas, compressCanvasToKb, removeSolidBgOnCanvas,
+      getOpenTool: () => openTool,
+      setOpenTool: fn => { openTool = fn; },
+      getGoHome: () => goHome,
+      setGoHome: fn => { goHome = fn; },
+      getRenderHomeGrid: () => renderHomeGrid,
+      setRenderHomeGrid: fn => { renderHomeGrid = fn; },
+      getApplyLang: () => applyLang,
+      setApplyLang: fn => { applyLang = fn; }
+    };
   })();
   </script>
-<!-- === INTRADOC TEXT TO PDF PRO ADD-ON (PASTE BEFORE </body>) === -->
+<!-- === INTRADOC TEXT TO PDF PRO ADD-ON (PASTE BEFORE   <script src="./packs/core-upgrade.js" defer></script>
+</body>) === -->
 <style id="idT2p_style">
-  #idT2p_fab{position:fixed;right:14px;bottom:16px;z-index:9990;height:44px;padding:0 15px;border-radius:999px;border:1.5px solid #38BDF8;background:linear-gradient(135deg,#2563EB,#0D9488);color:#FFF;font:800 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:inline-flex;align-items:center;gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.55);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #idT2p_fab{display:none!important;position:fixed;right:14px;bottom:16px;z-index:9990;height:44px;padding:0 15px;border-radius:999px;border:1.5px solid #38BDF8;background:linear-gradient(135deg,#2563EB,#0D9488);color:#FFF;font:800 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:inline-flex;align-items:center;gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.55);cursor:pointer;-webkit-tap-highlight-color:transparent}
   #idT2p_fab:active{transform:scale(.96)}
   #idT2p_modal{position:fixed;inset:0;z-index:9995;background:rgba(2,6,23,.82);display:none;align-items:center;justify-content:center;padding:10px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
   #idT2p_modal.open{display:flex}
@@ -3149,6 +3171,7 @@
     const tmp = document.createElement('a');
     tmp.href = lastPdfUrl; tmp.download = fname; tmp.rel = 'noopener';
     document.body.appendChild(tmp); tmp.click(); tmp.remove();
+    try { window.dispatchEvent(new CustomEvent('intradoc:saved', { detail: { filename: fname, size: blob?.size || 0 } })); } catch (_) {}
   }
 
   el('idT2p_shareBtn').onclick = async () => {
