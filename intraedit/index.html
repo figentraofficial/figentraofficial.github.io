@@ -13,7 +13,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amita:wght@400;700&family=Bakbak+One&family=Baloo+2:wght@600;800&family=Hind:wght@600;700&family=Kalam:wght@400;700&family=Khand:wght@600;700&family=Modak&family=Rozha+One&family=Teko:wght@500;700&family=Tillana:wght@600;700&family=Tiro+Devanagari+Hindi&family=Yatra+One&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Bangers&family=Bebas+Neue&family=Bungee&family=Caveat:wght@700&family=Cinzel:wght@700&family=Dancing+Script:wght@700&family=Great+Vibes&family=Lobster&family=Montserrat:wght@700;900&family=Orbitron:wght@700;900&family=Oswald:wght@600;700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:wght@700;900&family=Poppins:wght@600;800&family=Righteous&family=Rubik+Mono+One&family=Satisfy&family=Syncopate:wght@700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
-  <script src="./packs/core-upgrade.js" defer></script>
   <style>
     :root{--bg:#0B0F19;--panel:#121826;--card:#1B2436;--border:#28344A;--text:#F8FAFC;--sub:#94A3B8;--accent:#EF4444;--blue:#3B82F6;--teal:#14B8A6;--gold:#F59E0B;--purple:#8B5CF6;--green:#22C55E}
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -177,6 +176,11 @@
     .toast{position:fixed;top:52px;left:50%;transform:translateX(-50%);background:#0F172A;border:1px solid var(--accent);color:#FFF;padding:7px 14px;border-radius:999px;font-size:11.5px;font-weight:700;z-index:125;display:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
     .toast.show{display:block}
     .hidden-input{display:none}
+  
+    /* CapCut / InShot / VN Focus Mode (Auto-hide timeline when tool tray opens) + Safe Bottom Lift */
+    .app.ie-tool-open .timeline-shell { display:none !important; }
+    .app.ie-tool-open .monitor-area { flex:1 !important; min-height:240px !important; padding:8px !important; }
+    .bottom-dock { padding-bottom:max(14px, env(safe-area-inset-bottom, 14px)); }
   </style>
 </head>
 <body>
@@ -854,7 +858,8 @@
       const rgbToHsv=(r,g,b)=>{const rn=r/255,gn=g/255,bn=b/255,mx=Math.max(rn,gn,bn),mn=Math.min(rn,gn,bn),df=mx-mn;let h=0;if(df>0){if(mx===rn)h=((gn-bn)/df)%6;else if(mx===gn)h=(bn-rn)/df+2;else h=(rn-gn)/df+4;h*=60;if(h<0)h+=360;}return[h,mx===0?0:df/mx,mx];};
       if(chCfg.autoBg){
         const tolA=(chCfg.tolerance||45)*2.2,smA=Math.max(8,(chCfg.smooth||18)*2.2),vis=new Uint8Array(W*H),q=new Int32Array(W*H);
-        const seeds=[[1,1],[W-2,1],[1,H-2],[W-2,H-2],[Math.floor(W/2),1],[1,Math.floor(H/2)],[W-2,Math.floor(H/2)]];
+        const qW=Math.floor(W/4),hW=Math.floor(W/2),tW=Math.floor(W*3/4),qH=Math.floor(H/4),hH=Math.floor(H/2),tH=Math.floor(H*3/4);
+        const seeds=[[1,1],[qW,1],[hW,1],[tW,1],[W-2,1],[1,qH],[W-2,qH],[1,hH],[W-2,hH],[1,tH],[W-2,tH],[1,H-2],[qW,H-2],[hW,H-2],[tW,H-2],[W-2,H-2]];
         for(let s=0;s<seeds.length;s++){
           const sx0=Math.max(0,Math.min(W-1,seeds[s][0])),sy0=Math.max(0,Math.min(H-1,seeds[s][1])),sp0=sy0*W+sx0;
           if(vis[sp0]||d[sp0*4+3]===0)continue;
@@ -1101,7 +1106,73 @@
       if(track==='clip')state.clips.splice(state.clips.findIndex(x=>x.id===sel.id)+1,0,cp);else{cp.start=(sel.start||0)+(sel.duration||2);({overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track]).push(cp);}
       selectItem(track,cp.id);pushUndo();showToast('Duplicated');
     }
-    async function freezeFrameSelected(){const c=ensureEditableVisual();if(!c)return;const m=mediaPool.get(c.mediaId),src=m?.type==='video'?(state.selected?.track==='overlay'?m.videoEl:videoPlayer):m?.imgEl;if(!src||!(src.videoWidth||src.naturalWidth)){showToast('Play or scrub to a frame first');return;}const fc=document.createElement('canvas');fc.width=src.videoWidth||src.naturalWidth;fc.height=src.videoHeight||src.naturalHeight;fc.getContext('2d').drawImage(src,0,0,fc.width,fc.height);const blob=await new Promise(r=>fc.toBlob(r,'image/jpeg',.92)),url=URL.createObjectURL(blob),imgEl=await loadImg(url),mid=uid('MF');mediaPool.set(mid,{id:mid,type:'image',name:'Freeze Frame',url,blob,duration:3,thumbUrl:makeThumb(imgEl),imgEl});const idx=state.clips.findIndex(x=>x.id===c.id),fr=createClipObj(mid,'image','Freeze Frame',0,3);state.clips.splice(idx>=0?idx+1:state.clips.length,0,fr);selectItem('clip',fr.id);pushUndo();showToast('3s Freeze Frame added');}
+    async function freezeFrameSelected(){
+      stopPlayback();
+      const c=ensureEditableVisual();if(!c)return;
+      const isOv=state.selected?.track==='overlay';
+      const m=mediaPool.get(c.mediaId),src=m?.type==='video'?(isOv?m.videoEl:videoPlayer):m?.imgEl;
+      if(!src||!(src.videoWidth||src.naturalWidth)){showToast('Play or scrub to a frame first');return;}
+      const fc=document.createElement('canvas');
+      fc.width=src.videoWidth||src.naturalWidth;fc.height=src.videoHeight||src.naturalHeight;
+      fc.getContext('2d').drawImage(src,0,0,fc.width,fc.height);
+      const blob=await new Promise(r=>fc.toBlob(r,'image/png')),url=URL.createObjectURL(blob),imgEl=await loadImg(url),mid=uid('MF');
+      mediaPool.set(mid,{id:mid,type:'image',name:'Freeze Frame',url,blob,duration:3,thumbUrl:makeThumb(imgEl),imgEl});
+      const cp=o=>o?JSON.parse(JSON.stringify(o)):null;
+      const freezeDur=3;
+      if(isOv){
+        const idx=state.overlays.findIndex(x=>x.id===c.id);
+        const origStart=c.start||0,origEnd=origStart+(c.duration||3),t=state.currentTime;
+        const inside=(t>origStart+0.15&&t<origEnd-0.15);
+        const frStart=inside?Number(t.toFixed(2)):Number(origEnd.toFixed(2));
+        const frOv=createOverlayObj(mid,'image',c.name+' (Freeze)',freezeDur);
+        Object.assign(frOv,{
+          start:frStart,sourceStart:0,sourceEnd:freezeDur,duration:freezeDur,speed:1,speedCurve:null,volume:0,
+          filter:c.filter||'none',fx:c.fx||'none',fxIntensity:c.fxIntensity??100,fxSpeed:c.fxSpeed??100,
+          animation:'none',animSpeed:1,
+          adjust:cp(c.adjust)||defaultAdjust(),mask:cp(c.mask)||defaultMask(),chroma:cp(c.chroma)||defaultChroma(),
+          style:cp(c.style)||defaultStyle(),crop:cp(c.crop)||defaultCrop(),
+          eraserMaskUrl:c.eraserMaskUrl||null,eraserMaskImg:c.eraserMaskImg||null,
+          x:c.x??50,y:c.y??50,scale:c.scale??0.48,rotate:c.rotate||0,flipX:!!c.flipX,flipY:!!c.flipY,keyframes:[]
+        });
+        if(inside){
+          const leftDur=Number((t-origStart).toFixed(2));
+          const rightDur=Number((origEnd-t).toFixed(2));
+          const rightPart=JSON.parse(JSON.stringify({...c,eraserMaskImg:null}));
+          rightPart.id=uid('O');
+          rightPart.start=Number((frStart+freezeDur).toFixed(2));
+          rightPart.duration=Math.max(0.25,rightDur);
+          rightPart.sourceStart=(c.sourceStart||0)+leftDur*(c.speed||1);
+          rightPart.eraserMaskImg=c.eraserMaskImg||null;
+          c.duration=Math.max(0.25,leftDur);
+          state.overlays.splice(idx+1,0,frOv,rightPart);
+        }else{
+          state.overlays.splice(idx>=0?idx+1:state.overlays.length,0,frOv);
+        }
+        selectItem('overlay',frOv.id);pushUndo();renderTimeline();syncMonitor(true);
+        showToast('3s Overlay Freeze Frame added ❄️');
+        return;
+      }
+      const sched=getClipSchedule(),entry=sched.find(e=>e.clip.id===c.id),idx=state.clips.findIndex(x=>x.id===c.id);
+      const fr=createClipObj(mid,'image',c.name+' (Freeze)',0,freezeDur);
+      Object.assign(fr,{
+        filter:c.filter||'none',fx:c.fx||'none',fxIntensity:c.fxIntensity??100,fxSpeed:c.fxSpeed??100,
+        adjust:cp(c.adjust)||defaultAdjust(),mask:cp(c.mask)||defaultMask(),chroma:cp(c.chroma)||defaultChroma(),
+        style:cp(c.style)||defaultStyle(),crop:cp(c.crop)||defaultCrop(),
+        eraserMaskUrl:c.eraserMaskUrl||null,eraserMaskImg:c.eraserMaskImg||null,
+        x:c.x??50,y:c.y??50,zoom:c.zoom??1,rotate:c.rotate||0,flipX:!!c.flipX,flipY:!!c.flipY,keyframes:[]
+      });
+      if(entry&&state.currentTime>entry.start+0.15&&state.currentTime<entry.end-0.15){
+        const cut=c.sourceStart+(state.currentTime-entry.start)*(c.speed||1);
+        const rh=JSON.parse(JSON.stringify({...c,eraserMaskImg:null}));
+        rh.id=uid('C');rh.sourceStart=cut;rh.transition='none';rh.eraserMaskImg=c.eraserMaskImg||null;
+        c.sourceEnd=cut;
+        state.clips.splice(idx+1,0,fr,rh);
+      }else{
+        state.clips.splice(idx>=0?idx+1:state.clips.length,0,fr);
+      }
+      selectItem('clip',fr.id);pushUndo();renderTimeline();syncMonitor(true);
+      showToast('3s Freeze Frame added ❄️');
+    }
     async function reverseShortClip(){const c=ensureEditableVisual();if(!c||c.type!=='video'){showToast('Select a short video clip (≤15s)');return;}const seg=c.sourceEnd-c.sourceStart;if(seg>16){showToast('Split clip to 15s or less to Reverse');return;}const m=mediaPool.get(c.mediaId);if(!m)return;showToast('Reversing clip... please wait');try{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.src=m.url;await new Promise(r=>{v.onloadeddata=r;});const fps=15,frames=[],W=Math.min(720,v.videoWidth||480),H=Math.round(W*((v.videoHeight||480)/(v.videoWidth||480)));const rc=document.createElement('canvas');rc.width=W;rc.height=H;const rg=rc.getContext('2d');for(let i=Math.min(180,Math.floor(seg*fps));i>=0;i--){v.currentTime=c.sourceStart+i/fps;await new Promise(r=>{v.onseeked=r;setTimeout(r,120);});rg.drawImage(v,0,0,W,H);frames.push(await createImageBitmap(rc));}const rec=new MediaRecorder(rc.captureStream(fps),{mimeType:MediaRecorder.isTypeSupported('video/webm')?'video/webm':'video/mp4'});const ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);const done=new Promise(res=>{rec.onstop=()=>res(new Blob(ch,{type:rec.mimeType}));});rec.start();for(const bmp of frames){rg.drawImage(bmp,0,0,W,H);bmp.close();await new Promise(r=>setTimeout(r,1000/fps));}rec.stop();const revBlob=await done,revUrl=URL.createObjectURL(revBlob),mid=uid('MR'),vEl=document.createElement('video');vEl.muted=true;vEl.playsInline=true;vEl.src=revUrl;mediaPool.set(mid,{id:mid,type:'video',name:c.name+' (Rev)',url:revUrl,blob:revBlob,duration:seg,thumbUrl:m.thumbUrl,videoEl:vEl});c.mediaId=mid;c.sourceStart=0;c.sourceEnd=seg;pushUndo();renderTimeline();syncMonitor(true);showToast('Clip reversed');}catch(_){showToast('Reverse failed on this device');}}
 
     function ensureEditableVisual(){if(state.selected?.track==='clip'||state.selected?.track==='overlay'){const it=getSelectedItem();if(it)return it;}if(state.clips.length){const sched=getClipSchedule();const hit=sched.find(e=>state.currentTime>=e.start&&state.currentTime<e.end)||sched[0];if(hit){state.selected={track:'clip',id:hit.clip.id};return hit.clip;}}showToast('Add a video, photo or overlay first');return null;}
@@ -1979,10 +2050,12 @@
           if (e.target.closest('.ov-item,.ov-pip-hit,.ie-hdl,.ie-mbox,.chroma-ball,.empty-stage-cta')) return;
           const sched = getClipSchedule(), hit = sched.find(x => state.currentTime >= x.start && state.currentTime < x.end) || sched[0];
           if (!hit) return;
-          actClip = hit.clip; viewportBox.setPointerCapture(e.pointerId); _stageDrag = true;
+          actClip = hit.clip;
           if (!state.selected || state.selected.track !== 'clip' || state.selected.id !== actClip.id) {
             state.selected = {track: 'clip', id: actClip.id}; renderTimeline(); renderToolbar(); updateKfButtonState();
           }
+          if (actClip.locked) { actClip = null; showToast('Main Layer is Locked 🔒'); return; }
+          viewportBox.setPointerCapture(e.pointerId); _stageDrag = true;
           ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
           if (ptrs.size === 1) { sx = e.clientX; sy = e.clientY; ox = actClip.x ?? 50; oy = actClip.y ?? 50; moved = false; }
           else if (ptrs.size === 2) {
@@ -2954,17 +3027,18 @@
           }
 
           const ch = item.chroma || defaultChroma(), st = item.style || defaultStyle();
-          const bw = ((ch.enabled || ch.autoBg) && ch.borderWidth > 0) ? ch.borderWidth : (st.borderWidth || 0);
-          const bc = ((ch.enabled || ch.autoBg) && ch.borderWidth > 0) ? (ch.borderColor || '#FFF') : (st.borderColor || '#FFF');
-          const sb = ((ch.enabled || ch.autoBg) && ch.shadowBlur > 0) ? ch.shadowBlur : (st.shadowBlur || 0);
-          const scCol = ((ch.enabled || ch.autoBg) && ch.shadowBlur > 0) ? (ch.shadowColor || '#000') : (st.shadowColor || '#000');
+          const hasCut = !!(ch.enabled || ch.autoBg || item.eraserMaskImg);
+          const bw = (hasCut && ch.borderWidth > 0) ? ch.borderWidth : (st.borderWidth || 0);
+          const bc = (hasCut && ch.borderWidth > 0) ? (ch.borderColor || '#FFF') : (st.borderColor || '#FFF');
+          const sb = (hasCut && ch.shadowBlur > 0) ? ch.shadowBlur : (st.shadowBlur || 0);
+          const scCol = (hasCut && ch.shadowBlur > 0) ? (ch.shadowColor || '#000') : (st.shadowColor || '#000');
           g.save();
           if (sb > 0) {
             g.shadowColor = scCol; g.shadowBlur = sb;
-            g.shadowOffsetX = (ch.enabled || ch.autoBg) ? (ch.shadowX || 0) : (st.shadowX || 0);
-            g.shadowOffsetY = (ch.enabled || ch.autoBg) ? (ch.shadowY || 6) : (st.shadowY || 6);
+            g.shadowOffsetX = (hasCut && ch.shadowBlur > 0) ? (ch.shadowX || 0) : (st.shadowX || 0);
+            g.shadowOffsetY = (hasCut && ch.shadowBlur > 0) ? (ch.shadowY ?? 6) : (st.shadowY || 6);
           }
-          if (bw > 0 && (ch.enabled || ch.autoBg || item.eraserMaskImg)) {
+          if (bw > 0 && hasCut) {
             g.save(); g.filter = `drop-shadow(0 0 0 ${bc})`;
             for (let a = 0; a < 8; a++) { const ang = (Math.PI * 2 / 8) * a; g.drawImage(_wk12, Math.cos(ang) * bw, Math.sin(ang) * bw); }
             g.restore();
@@ -3240,6 +3314,589 @@
       };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => waitV12(0), { once: true });
       else waitV12(0);
+    })();
+
+
+    /* === INTRAEDIT v13 PRO UPGRADE: TOUCH-TO-PAUSE + SMOOTH 15-LAYER OVERLAY HAND-DRAG + INSHOT 4-TAB CHROMA/LOUPE/AUTO-BG/MANUAL-ERASER/SHADOW === */
+    (() => {
+      const bootV13 = () => {
+        if (window.__ieV13Ready) return;
+        window.__ieV13Ready = true;
+
+        const css13 = document.createElement('style');
+        css13.textContent =
+          /* InShot-style Circular Magnifying Loupe */
+          '.ie-loupe{position:absolute;width:96px;height:96px;border-radius:50%;z-index:20;display:none;transform:translate(-50%,-50%);cursor:grab;touch-action:none;' +
+          'padding:7px;background-image:linear-gradient(45deg,#94A3B8 25%,#F8FAFC 25%,#F8FAFC 50%,#94A3B8 50%,#94A3B8 75%,#F8FAFC 75%);background-size:12px 12px;' +
+          'border:3px solid #FFF;box-shadow:0 8px 26px rgba(0,0,0,.85)}' +
+          '.ie-loupe.show{display:block}' +
+          '.ie-loupe-in{width:100%;height:100%;border-radius:50%;overflow:hidden;position:relative;border:2px solid #0F172A;background:#000}' +
+          '.ie-loupe-in canvas{width:100%;height:100%;display:block}' +
+          '.ie-loupe-cross{position:absolute;inset:0;pointer-events:none}' +
+          '.ie-loupe-cross::before,.ie-loupe-cross::after{content:"";position:absolute;background:#FFF;box-shadow:0 0 3px #000}' +
+          '.ie-loupe-cross::before{left:50%;top:28%;bottom:28%;width:2px;transform:translateX(-50%)}' +
+          '.ie-loupe-cross::after{top:50%;left:28%;right:28%;height:2px;transform:translateY(-50%)}' +
+          '.ie-loupe-dot{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);padding:2px 8px;border-radius:999px;background:#0F172A;border:1.5px solid #FFF;color:#FFF;font:800 10px/1.2 monospace;white-space:nowrap;pointer-events:none}' +
+          /* Clean InShot Eyedropper Square */
+          '.ie-eye-box{width:46px;height:46px;border-radius:10px;border:2px solid #475569;cursor:pointer;position:relative;display:grid;place-items:center;flex-shrink:0;' +
+          'background-image:linear-gradient(45deg,#334155 25%,#1E293B 25%,#1E293B 50%,#334155 50%,#334155 75%,#1E293B 75%);background-size:10px 10px}' +
+          '.ie-eye-box.active{border-color:#38BDF8;box-shadow:0 0 0 2px rgba(56,189,248,.4)}' +
+          '.ie-eye-swatch{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;border:2px solid #FFF}' +
+          /* Smooth Overlay Reorder Drop Guide */
+          '.ie-ov-drop{position:absolute;left:0;right:0;height:3px;background:#38BDF8;box-shadow:0 0 10px #38BDF8;border-radius:99px;pointer-events:none;z-index:38;display:none}' +
+          '.ie-ov-drop.show{display:block}' +
+          '.tl-block.ie-ghost-drag{z-index:45!important;box-shadow:0 8px 26px rgba(0,0,0,.9),0 0 0 2px #FACC15!important;opacity:.96;transition:none!important}' +
+          /* Eraser Live Brush Ring & Magic Bar */
+          '.ie-er-ring{position:fixed;border:2px solid #38BDF8;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none;z-index:95;box-shadow:0 0 0 1px #000}' +
+          '#eraserCanvas.er-bg-dark{background:#090D16!important}' +
+          '#eraserCanvas.er-bg-green{background:#00C853!important}';
+        document.head.appendChild(css13);
+
+        /* ==================== 1. INSTANT TOUCH-TO-PAUSE DURING PLAYBACK ==================== */
+        const autoPauseOnTouch = () => { if (state.playing) stopPlayback(); };
+        const tlScrollEl = $('timelineScroll');
+        if (tlScrollEl) tlScrollEl.addEventListener('pointerdown', autoPauseOnTouch, { capture: true, passive: true });
+        if (viewportBox) {
+          viewportBox.addEventListener('pointerdown', e => {
+            if (state.playing && !e.target.closest('.empty-stage-cta')) stopPlayback();
+          }, { capture: true, passive: true });
+        }
+
+        /* ==================== 2. SMOOTH RAF-THROTTLED PLAYBACK & MONITOR SYNC ==================== */
+        let _lastOvDomKey = '';
+        const _v12RenderOvFx = renderOverlaysAndFx;
+        renderOverlaysAndFx = function(clip, lt, dur, trFlash) {
+          if (state.playing) {
+            renderOverlaysCanvas(state.currentTime, overlayCtx, overlayCanvas.width, overlayCanvas.height, false);
+            drawFxOverlay(overlayFxCtx, overlayFxCanvas.width, overlayFxCanvas.height, clip?.fx || 'none', state.currentTime, clip, trFlash);
+            const t = state.currentTime;
+            const key = state.overlays.map(o => (t >= o.start && t <= o.start + o.duration ? o.id : '')).join(',') + '|' +
+                        state.stickers.map(s => (t >= s.start && t <= s.start + s.duration ? s.id : '')).join(',') + '|' +
+                        state.texts.map(x => (t >= x.start && t <= x.start + x.duration ? x.id : '')).join(',');
+            if (key !== _lastOvDomKey) {
+              _lastOvDomKey = key;
+              _v12RenderOvFx(clip, lt, dur, trFlash);
+            }
+            return;
+          }
+          _lastOvDomKey = '';
+          _v12RenderOvFx(clip, lt, dur, trFlash);
+        };
+
+        /* ==================== 3. SILKY-SMOOTH 15+ LAYER OVERLAY HAND-DRAG REORDER ==================== */
+        let dropLine = $('ieOvDropLine');
+        if (!dropLine && $('laneOverlay')) {
+          dropLine = document.createElement('div');
+          dropLine.id = 'ieOvDropLine';
+          dropLine.className = 'ie-ov-drop';
+          $('laneOverlay').appendChild(dropLine);
+        }
+
+        let _dragRaf = 0;
+        const scheduleSyncFast = () => {
+          if (_dragRaf) return;
+          _dragRaf = requestAnimationFrame(() => { _dragRaf = 0; syncMonitor(false); });
+        };
+
+        const _v12RenderTimeline = renderTimeline;
+        renderTimeline = function() {
+          _v12RenderTimeline();
+          const lOv = $('laneOverlay');
+          if (!lOv) return;
+          if (!lOv.querySelector('#ieOvDropLine')) lOv.appendChild(dropLine);
+
+          const rowH = 36;
+          const totalOv = state.overlays.length;
+          const tipEl = $('ieDurTip');
+
+          // Bind smooth GPU-translated vertical + horizontal drag to every overlay block
+          Array.from(lOv.querySelectorAll('.tl-block')).forEach((blk, domIdx) => {
+            const obj = state.overlays[domIdx];
+            if (!obj || blk.__ieV13OvDrag) return;
+            blk.__ieV13OvDrag = true;
+
+            // Replace click/drag behavior cleanly using capture listener on overlay block
+            blk.addEventListener('pointerdown', e => {
+              if (e.target.classList.contains('trim-handle')) return;
+              if (state.playing) stopPlayback();
+              e.stopImmediatePropagation();
+
+              const startX = e.clientX, startY = e.clientY;
+              const origStart = obj.start || 0;
+              const origIdx = state.overlays.findIndex(x => x.id === obj.id);
+              const origVRow = Math.max(0, totalOv - 1 - origIdx);
+              const alreadySel = state.selected?.track === 'overlay' && state.selected?.id === obj.id;
+              let dragOn = alreadySel;
+              let moved = false;
+              let targetIdx = origIdx;
+              let autoScrollTimer = null;
+
+              const beginDrag = () => {
+                dragOn = true;
+                try { blk.setPointerCapture(e.pointerId); } catch (_) {}
+                blk.classList.add('ie-ghost-drag');
+                if (totalOv > 1) showToast('Drag ←/→ time or ↑/↓ to any layer');
+              };
+
+              let holdTimer = null;
+              if (dragOn) { e.preventDefault(); beginDrag(); }
+              else {
+                holdTimer = setTimeout(() => {
+                  holdTimer = null;
+                  beginDrag();
+                }, 150);
+              }
+
+              const onMove = mv => {
+                const dx = mv.clientX - startX;
+                const dy = mv.clientY - startY;
+                if (!dragOn) {
+                  if (Math.abs(dx) > 9 || Math.abs(dy) > 9) { clearTimeout(holdTimer); holdTimer = null; }
+                  return;
+                }
+                mv.preventDefault();
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 4) moved = true;
+
+                // Horizontal time move
+                let ns = Math.max(0, Math.min(MAX_TIMELINE_SEC - 0.3, origStart + dx / state.pxPerSec));
+                if (Math.abs(ns - state.currentTime) < 0.12) ns = state.currentTime;
+                obj.start = Number(ns.toFixed(2));
+                const shiftX = (obj.start - origStart) * state.pxPerSec;
+
+                // Vertical layer index calculation across ALL 10-15+ rows
+                const rowDelta = Math.round(dy / rowH);
+                const targetVRow = Math.max(0, Math.min(totalOv - 1, origVRow + rowDelta));
+                targetIdx = Math.max(0, Math.min(totalOv - 1, totalOv - 1 - targetVRow));
+
+                blk.style.transform = `translate3d(${shiftX}px, ${dy}px, 0)`;
+
+                if (totalOv > 1 && dropLine) {
+                  dropLine.classList.add('show');
+                  dropLine.style.top = (targetVRow * rowH + (dy < 0 ? 1 : rowH - 2)) + 'px';
+                }
+
+                if (tipEl) {
+                  tipEl.style.display = 'block';
+                  tipEl.style.left = mv.clientX + 'px';
+                  tipEl.style.top = mv.clientY + 'px';
+                  const lLbl = totalOv > 1 ? `L${targetIdx + 1}${targetIdx === totalOv - 1 ? ' (Top)' : targetIdx === 0 ? ' (Bottom)' : ''} • ` : '';
+                  tipEl.textContent = lLbl + fmtTime(obj.start) + ' → ' + fmtTime(obj.start + obj.duration);
+                }
+
+                // Auto-scroll timeline vertically when dragging near top/bottom edge
+                if (tlScrollEl) {
+                  const sr = tlScrollEl.getBoundingClientRect();
+                  clearInterval(autoScrollTimer);
+                  if (mv.clientY < sr.top + 32) {
+                    autoScrollTimer = setInterval(() => { tlScrollEl.scrollTop = Math.max(0, tlScrollEl.scrollTop - 10); }, 25);
+                  } else if (mv.clientY > sr.bottom - 32) {
+                    autoScrollTimer = setInterval(() => { tlScrollEl.scrollTop += 10; }, 25);
+                  }
+                }
+                scheduleSyncFast();
+              };
+
+              const onUp = () => {
+                clearTimeout(holdTimer);
+                clearInterval(autoScrollTimer);
+                blk.classList.remove('ie-ghost-drag');
+                blk.style.transform = '';
+                if (dropLine) dropLine.classList.remove('show');
+                if (tipEl) tipEl.style.display = 'none';
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onUp);
+
+                if (moved) {
+                  if (targetIdx !== origIdx && origIdx >= 0) {
+                    const [movedItem] = state.overlays.splice(origIdx, 1);
+                    state.overlays.splice(targetIdx, 0, movedItem);
+                    showToast(`Moved to Layer ${targetIdx + 1}${targetIdx === state.overlays.length - 1 ? ' (Top)' : ''}`);
+                  }
+                  state.selected = { track: 'overlay', id: obj.id };
+                  pushUndo();
+                  renderTimeline();
+                  renderToolbar();
+                  syncMonitor(false);
+                } else {
+                  selectItem('overlay', obj.id);
+                }
+              };
+
+              window.addEventListener('pointermove', onMove, { passive: false });
+              window.addEventListener('pointerup', onUp);
+              window.addEventListener('pointercancel', onUp);
+            }, true);
+          });
+        };
+
+        /* ==================== 4. INSHOT CIRCULAR MAGNIFYING CHROMA LOUPE ==================== */
+        let loupeEl = $('ieChromaLoupe');
+        if (!loupeEl && viewportBox) {
+          loupeEl = document.createElement('div');
+          loupeEl.id = 'ieChromaLoupe';
+          loupeEl.className = 'ie-loupe';
+          loupeEl.innerHTML = '<div class="ie-loupe-in"><canvas id="ieLoupeCv" width="96" height="96"></canvas><div class="ie-loupe-cross"></div></div><div class="ie-loupe-dot" id="ieLoupeHex">#00FF00</div>';
+          viewportBox.appendChild(loupeEl);
+        }
+
+        const loupeSnap = document.createElement('canvas');
+        loupeSnap.width = 240; loupeSnap.height = 240;
+        const loupeSnapG = loupeSnap.getContext('2d', { willReadFrequently: true });
+        let loupeVisible = false;
+        let loupeX = 50, loupeY = 50;
+
+        function getActiveSourceForItem(it) {
+          if (!it) return null;
+          const m = mediaPool.get(it.mediaId);
+          if (!m) return null;
+          return m.type === 'video' ? (state.selected?.track === 'overlay' ? m.videoEl : videoPlayer) : m.imgEl;
+        }
+
+        function sampleAndDrawLoupe(pxPct, pyPct, applyPick = true) {
+          if (!loupeEl) return;
+          loupeX = Math.max(4, Math.min(96, pxPct));
+          loupeY = Math.max(4, Math.min(96, pyPct));
+          loupeEl.style.left = loupeX + '%';
+          loupeEl.style.top = loupeY + '%';
+
+          const it = ensureEditableVisual();
+          const src = getActiveSourceForItem(it);
+          const lCv = $('ieLoupeCv');
+          if (!it || !src || !(src.videoWidth || src.naturalWidth) || !lCv) return;
+
+          const W = viewportBox.clientWidth || 300, H = viewportBox.clientHeight || 400;
+          const sw = src.videoWidth || src.naturalWidth, sh = src.videoHeight || src.naturalHeight;
+
+          // Map viewport % into source image coordinates cleanly for both Main Clip & Overlay
+          let u = loupeX / 100, v = loupeY / 100;
+          if (state.selected?.track === 'overlay') {
+            const kf = evalKeyframes(it, Math.max(0, state.currentTime - (it.start || 0)));
+            const bw = Math.max(20, W * Math.max(0.1, kf.scale)), bh = bw * (sh / sw);
+            const left = (kf.x / 100) * W - bw / 2, top = (kf.y / 100) * H - bh / 2;
+            u = Math.max(0, Math.min(1, ((loupeX / 100) * W - left) / bw));
+            v = Math.max(0, Math.min(1, ((loupeY / 100) * H - top) / bh));
+          } else {
+            const sc = Math.min(W / sw, H / sh), dw = sw * sc, dh = sh * sc;
+            const left = (W - dw) / 2, top = (H - dh) / 2;
+            u = Math.max(0, Math.min(1, ((loupeX / 100) * W - left) / Math.max(1, dw)));
+            v = Math.max(0, Math.min(1, ((loupeY / 100) * H - top) / Math.max(1, dh)));
+          }
+
+          loupeSnapG.clearRect(0, 0, 240, 240);
+          loupeSnapG.drawImage(src, 0, 0, 240, 240);
+
+          const sx = Math.min(239, Math.max(0, Math.round(u * 239)));
+          const sy = Math.min(239, Math.max(0, Math.round(v * 239)));
+          const lg = lCv.getContext('2d');
+          lg.clearRect(0, 0, 96, 96);
+          const cropR = 26;
+          lg.drawImage(loupeSnap, sx - cropR, sy - cropR, cropR * 2, cropR * 2, 0, 0, 96, 96);
+
+          const p = loupeSnapG.getImageData(sx, sy, 1, 1).data;
+          const hex = '#' + [p[0], p[1], p[2]].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+          if ($('ieLoupeHex')) {
+            $('ieLoupeHex').textContent = hex;
+            $('ieLoupeHex').style.borderColor = hex;
+          }
+          if ($('ieEyeSwatch')) $('ieEyeSwatch').style.background = hex;
+
+          if (applyPick) {
+            it.chroma = it.chroma || defaultChroma();
+            it.chroma.color = hex;
+            it.chroma.enabled = true;
+            if (!it.chroma.tolerance || it.chroma.tolerance < 10) it.chroma.tolerance = 38;
+            if ($('chStrV')) $('chStrV').textContent = Math.round((it.chroma.tolerance / 135) * 100) + '%';
+            if ($('chStrSl')) $('chStrSl').value = it.chroma.tolerance;
+            if ($('chMainTog')) { $('chMainTog').classList.add('active'); $('chMainTog').textContent = 'Chroma: ON'; }
+            scheduleSyncFast();
+          }
+        }
+
+        function setLoupeVisible(show) {
+          loupeVisible = !!show;
+          if (loupeEl) loupeEl.classList.toggle('show', loupeVisible);
+          if (loupeVisible) {
+            setChromaBallVisible(false);
+            const it = ensureEditableVisual();
+            if (it && state.selected?.track === 'overlay') { loupeX = it.x ?? 50; loupeY = it.y ?? 50; }
+            else { loupeX = 50; loupeY = 50; }
+            sampleAndDrawLoupe(loupeX, loupeY, false);
+          }
+        }
+
+        if (loupeEl) {
+          let lDown = false;
+          const moveLoupe = e => {
+            const r = viewportBox.getBoundingClientRect();
+            const px = ((e.clientX - r.left) / r.width) * 100;
+            const py = ((e.clientY - r.top) / r.height) * 100;
+            sampleAndDrawLoupe(px, py, true);
+          };
+          loupeEl.addEventListener('pointerdown', e => {
+            e.stopPropagation(); e.preventDefault();
+            loupeEl.setPointerCapture(e.pointerId);
+            lDown = true;
+            moveLoupe(e);
+          });
+          loupeEl.addEventListener('pointermove', e => { if (lDown) moveLoupe(e); });
+          const endLoupe = () => { if (lDown) { lDown = false; pushUndo(); syncMonitor(false); showToast('Chroma color picked'); } };
+          loupeEl.addEventListener('pointerup', endLoupe);
+          loupeEl.addEventListener('pointercancel', endLoupe);
+        }
+
+        /* ==================== 5. CLEAN 4-TAB INSHOT-STYLE CHROMA & CUTOUT STUDIO ==================== */
+        let activeChromaTab = 'chroma'; // chroma | autobg | manual | ball3d
+
+        const renderShadowBlockHtml = ch => `
+          <div style="border-top:1px solid #28344A;margin-top:6px;padding-top:6px;">
+            <div style="font-size:10px;font-weight:800;color:#94A3B8;margin-bottom:5px;text-transform:uppercase;">Subject Shadow &amp; Outline (On Remaining Cutout Body)</div>
+            <div class="row" style="margin-bottom:5px;">
+              <div style="flex:1;"><div class="slider-head"><span>Shadow Blur</span><span id="chShV">${ch.shadowBlur || 0}px</span></div><input type="range" id="chShSl" min="0" max="40" value="${ch.shadowBlur || 0}" /></div>
+              <input type="color" id="chShCol" value="${ch.shadowColor || '#000000'}" style="width:30px;height:28px;border:none;background:none;" title="Shadow Color" />
+              <div style="flex:1;"><div class="slider-head"><span>Outline</span><span id="chBdV">${ch.borderWidth || 0}px</span></div><input type="range" id="chBdSl" min="0" max="14" value="${ch.borderWidth || 0}" /></div>
+              <input type="color" id="chBdCol" value="${ch.borderColor || '#FFFFFF'}" style="width:30px;height:28px;border:none;background:none;" title="Outline Color" />
+            </div>
+            <div class="row" style="margin-bottom:0;">
+              <div style="flex:1;"><div class="slider-head"><span>Shadow X</span><span id="chShXV">${ch.shadowX || 0}px</span></div><input type="range" id="chShXSl" min="-25" max="25" value="${ch.shadowX || 0}" /></div>
+              <div style="flex:1;"><div class="slider-head"><span>Shadow Y</span><span id="chShYV">${ch.shadowY ?? 6}px</span></div><input type="range" id="chShYSl" min="-25" max="25" value="${ch.shadowY ?? 6}" /></div>
+            </div>
+          </div>`;
+
+        const bindShadowBlock = ch => {
+          if ($('chShSl')) $('chShSl').oninput = e => { ch.shadowBlur = Number(e.target.value); $('chShV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+          if ($('chShCol')) $('chShCol').oninput = e => { ch.shadowColor = e.target.value; scheduleSyncFast(); };
+          if ($('chBdSl')) $('chBdSl').oninput = e => { ch.borderWidth = Number(e.target.value); $('chBdV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+          if ($('chBdCol')) $('chBdCol').oninput = e => { ch.borderColor = e.target.value; scheduleSyncFast(); };
+          if ($('chShXSl')) $('chShXSl').oninput = e => { ch.shadowX = Number(e.target.value); $('chShXV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+          if ($('chShYSl')) $('chShYSl').oninput = e => { ch.shadowY = Number(e.target.value); $('chShYV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+        };
+
+        const _v12CloseTray = closeToolTray;
+        closeToolTray = function() {
+          setLoupeVisible(false);
+          _v12CloseTray();
+        };
+
+        const _v12OpenTray = openToolTray;
+        openToolTray = function(id) {
+          if (id !== 'chroma') {
+            setLoupeVisible(false);
+            _v12OpenTray(id);
+            return;
+          }
+          state.activeTool = 'chroma';
+          toolTray.classList.add('open');
+          renderToolbar();
+          const c = ensureEditableVisual();
+          if (!c) { closeToolTray(); return; }
+          c.chroma = c.chroma || defaultChroma();
+          const ch = c.chroma;
+
+          // Toggle on-screen pickers cleanly per active tab
+          setLoupeVisible(activeChromaTab === 'chroma');
+          setChromaBallVisible(activeChromaTab === 'ball3d');
+
+          let bodyHtml = '';
+          if (activeChromaTab === 'chroma') {
+            const strPct = Math.round(((ch.tolerance || 0) / 135) * 100);
+            const smPct = Math.round(((ch.smooth || 0) / 65) * 100);
+            bodyHtml = `
+              <div class="row" style="align-items:center;gap:10px;margin-bottom:7px;">
+                <button type="button" class="ie-eye-box ${loupeVisible ? 'active' : ''}" id="chEyeTog" title="Show/Hide Color Picker Circle">
+                  <span style="font-size:18px;">🧪</span>
+                  <span class="ie-eye-swatch" id="ieEyeSwatch" style="background:${ch.color || '#00FF00'};"></span>
+                </button>
+                <div style="flex:1;">
+                  <div class="slider-row" style="margin-bottom:5px;">
+                    <div class="slider-head"><span>Strength</span><span id="chStrV">${strPct}%</span></div>
+                    <input type="range" id="chStrSl" min="0" max="135" value="${ch.tolerance || 38}" />
+                  </div>
+                  <div class="slider-row" style="margin-bottom:0;">
+                    <div class="slider-head"><span>Edge Shadow / Smooth</span><span id="chSmV">${smPct}%</span></div>
+                    <input type="range" id="chSmSl" min="0" max="65" value="${ch.smooth || 18}" />
+                  </div>
+                </div>
+              </div>
+              <div class="scroll-row" style="margin-bottom:6px;align-items:center;">
+                <button class="btn sm ${ch.enabled ? 'active' : ''}" id="chMainTog">Chroma: ${ch.enabled ? 'ON' : 'OFF'}</button>
+                <button class="btn sm" id="chResetBtn">↺ Reset</button>
+                <button class="btn sm" data-chc="#00FF00" style="color:#4ADE80;">Green</button>
+                <button class="btn sm" data-chc="#0000FF" style="color:#60A5FA;">Blue</button>
+                <button class="btn sm" data-chc="#000000" style="color:#CBD5E1;">Black</button>
+                <button class="btn sm" data-chc="#FFFFFF" style="color:#FFF;">White</button>
+                <input type="color" id="chCustomCol" value="${ch.color || '#00FF00'}" style="width:30px;height:28px;border:none;background:none;" />
+              </div>
+              <div class="row" style="margin-bottom:0;">
+                <div style="flex:1;"><div class="slider-head"><span>Color Spill Fix</span><span id="chSpV">${ch.spill || 0}%</span></div><input type="range" id="chSpSl" min="0" max="100" value="${ch.spill || 25}" /></div>
+                <div style="flex:0.85;"><div class="slider-head"><span>Edge Choke</span><span id="chCkV">${ch.choke || 0}px</span></div><input type="range" id="chCkSl" min="0" max="4" value="${ch.choke || 0}" /></div>
+              </div>
+              ${renderShadowBlockHtml(ch)}`;
+          } else if (activeChromaTab === 'autobg') {
+            bodyHtml = `
+              <div class="row" style="margin-bottom:7px;">
+                <button class="btn teal full ${ch.autoBg ? 'active' : ''}" id="abToggleBtn">⚡ Auto BG Remove: ${ch.autoBg ? 'ON' : 'OFF'}</button>
+                <button class="btn" id="abResetBtn">↺ Reset</button>
+              </div>
+              <div class="row" style="margin-bottom:4px;">
+                <div style="flex:1;"><div class="slider-head"><span>Remove Power</span><span id="abTolV">${ch.tolerance || 45}</span></div><input type="range" id="abTolSl" min="8" max="135" value="${ch.tolerance || 45}" /></div>
+                <div style="flex:1;"><div class="slider-head"><span>Edge Smooth</span><span id="abSmV">${ch.smooth || 18}</span></div><input type="range" id="abSmSl" min="0" max="65" value="${ch.smooth || 18}" /></div>
+                <div style="flex:0.8;"><div class="slider-head"><span>Choke</span><span id="abCkV">${ch.choke || 0}px</span></div><input type="range" id="abCkSl" min="0" max="4" value="${ch.choke || 0}" /></div>
+              </div>
+              ${renderShadowBlockHtml(ch)}`;
+          } else if (activeChromaTab === 'manual') {
+            bodyHtml = `
+              <div class="row" style="margin-bottom:7px;">
+                <button class="btn primary full" id="mnOpenErBtn">🧽 Open Manual Eraser Studio</button>
+                <button class="btn" id="mnClearErBtn" ${c.eraserMaskImg ? '' : 'disabled'}>↺ Clear Erase</button>
+              </div>
+              <div style="font-size:11px;color:var(--sub);margin-bottom:4px;">Erase background by hand or Magic Tap, then adjust Subject Shadow &amp; Outline below.</div>
+              ${renderShadowBlockHtml(ch)}`;
+          } else {
+            bodyHtml = `
+              <div class="row" style="margin-bottom:7px;">
+                <button class="btn gold full ${state.chromaPickMode ? 'active' : ''}" id="b3ToggleBtn">🔮 3D Ball Picker: ${state.chromaPickMode ? 'ON' : 'OFF'}</button>
+                <button class="btn ${ch.enabled ? 'active' : ''}" id="b3EnBtn">${ch.enabled ? 'ON' : 'OFF'}</button>
+              </div>
+              <div class="row" style="margin-bottom:4px;">
+                <div style="flex:1;"><div class="slider-head"><span>Strength</span><span id="b3TolV">${ch.tolerance || 45}</span></div><input type="range" id="b3TolSl" min="5" max="135" value="${ch.tolerance || 45}" /></div>
+                <div style="flex:1;"><div class="slider-head"><span>Smooth</span><span id="b3SmV">${ch.smooth || 18}</span></div><input type="range" id="b3SmSl" min="0" max="65" value="${ch.smooth || 18}" /></div>
+              </div>
+              ${renderShadowBlockHtml(ch)}`;
+          }
+
+          toolTray.innerHTML =
+            `<div class="tray-head"><span class="tray-title">Chroma &amp; Cutout Studio</span><button class="tray-done" id="trayDoneBtn">✓ Done</button></div>` +
+            `<div class="sub-tabs" id="ieChromaTabs">` +
+              `<button class="sub-tab ${activeChromaTab === 'chroma' ? 'active' : ''}" data-ct="chroma">🎨 Chroma</button>` +
+              `<button class="sub-tab ${activeChromaTab === 'autobg' ? 'active' : ''}" data-ct="autobg">⚡ Auto BG</button>` +
+              `<button class="sub-tab ${activeChromaTab === 'manual' ? 'active' : ''}" data-ct="manual">🧽 Manual</button>` +
+              `<button class="sub-tab ${activeChromaTab === 'ball3d' ? 'active' : ''}" data-ct="ball3d">🔮 3D Picker</button>` +
+            `</div>` + bodyHtml;
+
+          toolTray.querySelectorAll('#ieChromaTabs .sub-tab').forEach(b => b.onclick = () => {
+            activeChromaTab = b.dataset.ct;
+            openToolTray('chroma');
+          });
+          onClick('trayDoneBtn', closeToolTray);
+          bindShadowBlock(ch);
+
+          if (activeChromaTab === 'chroma') {
+            onClick('chEyeTog', () => { setLoupeVisible(!loupeVisible); $('chEyeTog').classList.toggle('active', loupeVisible); });
+            onClick('chMainTog', () => { ch.enabled = !ch.enabled; pushUndo(); openToolTray('chroma'); syncMonitor(false); });
+            onClick('chResetBtn', () => { ch.enabled = false; ch.tolerance = 38; ch.smooth = 18; ch.spill = 25; ch.choke = 0; pushUndo(); openToolTray('chroma'); syncMonitor(false); });
+            toolTray.querySelectorAll('[data-chc]').forEach(b => b.onclick = () => { ch.color = b.dataset.chc; ch.enabled = true; pushUndo(); openToolTray('chroma'); syncMonitor(false); });
+            if ($('chCustomCol')) $('chCustomCol').oninput = e => { ch.color = e.target.value; ch.enabled = true; if ($('ieEyeSwatch')) $('ieEyeSwatch').style.background = ch.color; scheduleSyncFast(); };
+            if ($('chStrSl')) $('chStrSl').oninput = e => { ch.tolerance = Number(e.target.value); ch.enabled = true; $('chStrV').textContent = Math.round((ch.tolerance / 135) * 100) + '%'; scheduleSyncFast(); };
+            if ($('chSmSl')) $('chSmSl').oninput = e => { ch.smooth = Number(e.target.value); $('chSmV').textContent = Math.round((ch.smooth / 65) * 100) + '%'; scheduleSyncFast(); };
+            if ($('chSpSl')) $('chSpSl').oninput = e => { ch.spill = Number(e.target.value); $('chSpV').textContent = e.target.value + '%'; scheduleSyncFast(); };
+            if ($('chCkSl')) $('chCkSl').oninput = e => { ch.choke = Number(e.target.value); $('chCkV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+          } else if (activeChromaTab === 'autobg') {
+            onClick('abToggleBtn', () => { ch.autoBg = !ch.autoBg; pushUndo(); openToolTray('chroma'); syncMonitor(false); showToast(ch.autoBg ? 'Auto BG Remove ON ⚡' : 'Auto BG Remove OFF'); });
+            onClick('abResetBtn', () => { ch.autoBg = false; ch.tolerance = 45; ch.smooth = 18; ch.choke = 0; pushUndo(); openToolTray('chroma'); syncMonitor(false); });
+            if ($('abTolSl')) $('abTolSl').oninput = e => { ch.tolerance = Number(e.target.value); ch.autoBg = true; $('abTolV').textContent = e.target.value; scheduleSyncFast(); };
+            if ($('abSmSl')) $('abSmSl').oninput = e => { ch.smooth = Number(e.target.value); $('abSmV').textContent = e.target.value; scheduleSyncFast(); };
+            if ($('abCkSl')) $('abCkSl').oninput = e => { ch.choke = Number(e.target.value); $('abCkV').textContent = e.target.value + 'px'; scheduleSyncFast(); };
+          } else if (activeChromaTab === 'manual') {
+            onClick('mnOpenErBtn', () => { setLoupeVisible(false); setChromaBallVisible(false); openManualEraser(); });
+            onClick('mnClearErBtn', () => { c.eraserMaskUrl = null; c.eraserMaskImg = null; pushUndo(); openToolTray('chroma'); syncMonitor(false); showToast('Manual Erase cleared'); });
+          } else {
+            onClick('b3ToggleBtn', () => { setChromaBallVisible(!state.chromaPickMode); openToolTray('chroma'); });
+            onClick('b3EnBtn', () => { ch.enabled = !ch.enabled; pushUndo(); openToolTray('chroma'); syncMonitor(false); });
+            if ($('b3TolSl')) $('b3TolSl').oninput = e => { ch.tolerance = Number(e.target.value); ch.enabled = true; $('b3TolV').textContent = e.target.value; scheduleSyncFast(); };
+            if ($('b3SmSl')) $('b3SmSl').oninput = e => { ch.smooth = Number(e.target.value); $('b3SmV').textContent = e.target.value; scheduleSyncFast(); };
+          }
+        };
+
+        /* ==================== 6. ENHANCED MANUAL ERASER (LIVE BRUSH RING + MAGIC TAP + BG PREVIEW) ==================== */
+        const erCtrl = eraserModal?.querySelector('.row');
+        if (erCtrl && !$('erModeMagic')) {
+          const mgBtn = document.createElement('button');
+          mgBtn.className = 'btn full'; mgBtn.id = 'erModeMagic'; mgBtn.textContent = '🪄 Magic Tap';
+          erCtrl.appendChild(mgBtn);
+
+          const bgSwBtn = document.createElement('button');
+          bgSwBtn.className = 'btn'; bgSwBtn.id = 'erBgSwBtn'; bgSwBtn.textContent = '🏁 BG';
+          bgSwBtn.title = 'Switch Checker / Dark / Green BG';
+          erCtrl.appendChild(bgSwBtn);
+
+          let bgCycle = 0;
+          bgSwBtn.onclick = () => {
+            bgCycle = (bgCycle + 1) % 3;
+            erCanvas.classList.remove('er-bg-dark', 'er-bg-green');
+            if (bgCycle === 1) erCanvas.classList.add('er-bg-dark');
+            if (bgCycle === 2) erCanvas.classList.add('er-bg-green');
+            bgSwBtn.textContent = bgCycle === 0 ? '🏁 BG' : bgCycle === 1 ? '⬛ Dark' : '🟩 Green';
+          };
+
+          const setErAct = m => {
+            erMode = m;
+            $('erModeErase')?.classList.toggle('active', m === 'erase');
+            $('erModeRestore')?.classList.toggle('active', m === 'restore');
+            mgBtn.classList.toggle('active', m === 'magic');
+          };
+          mgBtn.onclick = () => { setErAct('magic'); showToast('Tap any background color to flood-erase'); };
+          if ($('erModeErase')) $('erModeErase').onclick = () => setErAct('erase');
+          if ($('erModeRestore')) $('erModeRestore').onclick = () => setErAct('restore');
+
+          const erRing = document.createElement('div');
+          erRing.className = 'ie-er-ring';
+          document.body.appendChild(erRing);
+
+          const runMagicErase = e => {
+            if (!erPreviewImg || !erMaskCanvas) return;
+            const r = erCanvas.getBoundingClientRect();
+            const off = Number($('erOffSl')?.value || 0);
+            const sx = Math.max(0, Math.min(erCanvas.width - 1, Math.round(((e.clientX - r.left) / r.width) * erCanvas.width)));
+            const sy = Math.max(0, Math.min(erCanvas.height - 1, Math.round(((e.clientY - off - r.top) / r.height) * erCanvas.height)));
+            const W = erCanvas.width, H = erCanvas.height;
+            const srcD = erPreviewImg.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+            const mg = erMaskCanvas.getContext('2d', { willReadFrequently: true });
+            const maskImg = mg.getImageData(0, 0, W, H), md = maskImg.data;
+            const sp0 = sy * W + sx, bi = sp0 * 4;
+            const tr = srcD[bi], tg = srcD[bi + 1], tb = srcD[bi + 2];
+            const tol = Math.max(18, Number($('erSzSl')?.value || 36) * 2.2);
+            const vis = new Uint8Array(W * H), q = new Int32Array(W * H);
+            let hd = 0, tl = 0; vis[sp0] = 1; q[tl++] = sp0;
+            while (hd < tl) {
+              const p = q[hd++]; md[p * 4 + 3] = 255;
+              const x = p % W, y = (p - x) / W;
+              if (x > 0) { const np = p - 1; if (!vis[np]) { const ni = np * 4; if (Math.hypot(srcD[ni] - tr, srcD[ni + 1] - tg, srcD[ni + 2] - tb) <= tol) { vis[np] = 1; q[tl++] = np; } } }
+              if (x < W - 1) { const np = p + 1; if (!vis[np]) { const ni = np * 4; if (Math.hypot(srcD[ni] - tr, srcD[ni + 1] - tg, srcD[ni + 2] - tb) <= tol) { vis[np] = 1; q[tl++] = np; } } }
+              if (y > 0) { const np = p - W; if (!vis[np]) { const ni = np * 4; if (Math.hypot(srcD[ni] - tr, srcD[ni + 1] - tg, srcD[ni + 2] - tb) <= tol) { vis[np] = 1; q[tl++] = np; } } }
+              if (y < H - 1) { const np = p + W; if (!vis[np]) { const ni = np * 4; if (Math.hypot(srcD[ni] - tr, srcD[ni + 1] - tg, srcD[ni + 2] - tb) <= tol) { vis[np] = 1; q[tl++] = np; } } }
+            }
+            mg.putImageData(maskImg, 0, 0);
+            pushErState(); redrawErCanvas();
+          };
+
+          const showRing = e => {
+            const off = Number($('erOffSl')?.value || 0);
+            const sz = Number($('erSzSl')?.value || 36);
+            erRing.style.display = 'block';
+            erRing.style.width = sz + 'px'; erRing.style.height = sz + 'px';
+            erRing.style.left = e.clientX + 'px'; erRing.style.top = (e.clientY - off) + 'px';
+          };
+
+          erCanvas.addEventListener('pointerdown', e => {
+            if (erMode === 'magic') { e.stopImmediatePropagation(); runMagicErase(e); return; }
+            showRing(e);
+          }, true);
+          erCanvas.addEventListener('pointermove', e => { if (erDown && erMode !== 'magic') showRing(e); });
+          const hideRing = () => { erRing.style.display = 'none'; };
+          erCanvas.addEventListener('pointerup', hideRing);
+          erCanvas.addEventListener('pointercancel', hideRing);
+        }
+
+        try { renderTimeline(); syncMonitor(false); } catch (_) {}
+      };
+
+      const waitV13 = (tries = 0) => {
+        if (window.__ieV12Ready || tries > 40) bootV13();
+        else setTimeout(() => waitV13(tries + 1), 25);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => waitV13(0), { once: true });
+      else waitV13(0);
     })();
 
     window.IE = {
