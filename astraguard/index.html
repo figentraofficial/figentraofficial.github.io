@@ -2,231 +2,114 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0F1218" />
-  <title>Varnovya: AstraGuard v3 — 15-World 3D Multiverse Runner</title>
+  <title>Varnovya: AstraGuard v4 — 105-World 3D Endless Runner</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-512.png" />
   <style>
     :root {
-      --bg: #0F1218;
-      --panel: rgba(16, 20, 29, 0.86);
-      --card: rgba(27, 36, 52, 0.8);
-      --gold: #F0B941;
-      --crimson: #C81D2B;
-      --cyan: #38BDF8;
-      --text: #F6F7F9;
-      --muted: #A9B4C4;
+      --bg: #0F1218; --panel: rgba(14, 19, 30, 0.88); --card: rgba(24, 34, 52, 0.85);
+      --gold: #F0B941; --crimson: #C81D2B; --cyan: #38BDF8; --text: #F6F7F9; --muted: #A9B4C4;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: var(--bg); color: var(--text);
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    }
-    #gameCanvas {
-      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
-      touch-action: none;
-    }
+    input { user-select: text; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
-    /* HUD */
-    #hud {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-      padding: 10px 10px 0; display: none; justify-content: space-between; align-items: flex-start;
-      pointer-events: none; gap: 6px;
-    }
-    .hud-box {
-      background: rgba(15, 18, 24, 0.78); border: 1px solid rgba(240, 185, 65, 0.42);
-      border-radius: 12px; padding: 6px 10px; backdrop-filter: blur(6px);
-    }
-    .hud-score { font-size: 20px; font-weight: 900; color: var(--gold); line-height: 1.1; }
-    .hud-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    /* CLEAN IN-GAME HUD (85% OPEN SCREEN IN BOTH 9:16 REEL & 16:9 LANDSCAPE!) */
+    #hud { position: fixed; top: 0; left: 0; right: 0; z-index: 10; padding: 8px 10px 0; display: none; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 6px; }
+    .hud-box { background: rgba(10, 14, 24, 0.68); border: 1px solid rgba(240, 185, 65, 0.38); border-radius: 11px; padding: 5px 9px; backdrop-filter: blur(6px); }
+    .hud-score { font-size: 18px; font-weight: 900; color: var(--gold); line-height: 1.1; }
+    .hud-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
     .hud-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
-    .icon-btn {
-      background: rgba(15, 18, 24, 0.86); color: var(--text);
-      border: 1px solid rgba(240, 185, 65, 0.45); border-radius: 10px;
-      padding: 7px 9px; font-size: 11px; font-weight: 800; cursor: pointer;
-    }
+    .icon-btn { background: rgba(12, 16, 26, 0.72); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 10px; padding: 6px 8px; font-size: 11px; font-weight: 800; cursor: pointer; backdrop-filter: blur(5px); }
     .icon-btn.active { background: var(--crimson); border-color: #ff7b7b; }
-    .icon-btn.gold-on { background: rgba(240, 185, 65, 0.22); color: #FFE394; border-color: var(--gold); }
+    .icon-btn.gold-on { background: rgba(240, 185, 65, 0.26); color: #FFE394; border-color: var(--gold); }
 
-    /* Active Divine Pickup Buff Strip */
-    #buffStrip {
-      position: fixed; top: 66px; left: 10px; z-index: 10;
-      display: none; flex-wrap: wrap; gap: 5px; pointer-events: none;
-    }
-    .buff-chip {
-      background: rgba(15, 18, 24, 0.85); border: 1px solid var(--gold);
-      color: #FFE394; border-radius: 999px; padding: 3px 9px;
-      font-size: 11px; font-weight: 800;
-    }
+    #buffStrip { position: fixed; top: 58px; left: 10px; z-index: 10; display: none; flex-wrap: wrap; gap: 5px; pointer-events: none; }
+    .buff-chip { background: rgba(15, 18, 24, 0.82); border: 1px solid var(--gold); color: #FFE394; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; font-weight: 800; }
 
-    /* Alert Toast */
-    #alertBanner {
-      position: fixed; top: 96px; left: 50%; transform: translateX(-50%);
-      z-index: 15; padding: 8px 15px; border-radius: 999px;
-      font-size: 12px; font-weight: 900; letter-spacing: 0.35px;
-      display: none; text-align: center; max-width: 92vw;
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
-    }
+    #alertBanner { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 7px 14px; border-radius: 999px; font-size: 11.5px; font-weight: 900; display: none; text-align: center; max-width: 90vw; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55); }
     #alertBanner.danger { background: var(--crimson); color: #fff; border: 1px solid #ff8c8c; }
     #alertBanner.gold { background: var(--gold); color: #12151C; }
 
-    /* Bottom Gameplay Controls */
-    #playControls {
-      position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 10;
-      display: none; justify-content: space-between; align-items: center; pointer-events: none;
-    }
-    .action-pill {
-      pointer-events: auto; border: none; border-radius: 999px;
-      padding: 13px 18px; font-weight: 900; font-size: 13px; cursor: pointer;
-      color: #101319; background: linear-gradient(135deg, #FFE28A, var(--gold));
-      box-shadow: 0 6px 20px rgba(240, 185, 65, 0.42);
-      transition: transform 0.08s ease;
-    }
+    /* CLEAN BOTTOM CONTROLS */
+    #playControls { position: fixed; bottom: 14px; left: 12px; right: 12px; z-index: 10; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .ctrl-group { display: flex; gap: 7px; align-items: center; pointer-events: auto; }
+    .action-pill { border: none; border-radius: 999px; padding: 12px 16px; font-weight: 900; font-size: 12.5px; cursor: pointer; color: #101319; background: linear-gradient(135deg, #FFE28A, var(--gold)); box-shadow: 0 5px 18px rgba(240, 185, 65, 0.42); }
     .action-pill:active { transform: scale(0.93); }
-    .action-pill.secondary {
-      padding: 11px 14px; font-size: 12px;
-      background: rgba(24, 34, 50, 0.9); color: var(--text);
-      border: 1px solid rgba(240, 185, 65, 0.45); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    }
+    .action-pill.secondary { padding: 10px 13px; font-size: 11.5px; background: rgba(18, 26, 42, 0.78); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.28); box-shadow: none; backdrop-filter: blur(5px); }
+    .action-pill.bomb-pill { padding: 11px 13px; font-size: 12px; background: linear-gradient(135deg, #FF2BE6, #9333EA); color: #fff; }
     .action-pill:disabled { opacity: 0.42; }
 
-    /* Overlays (semi-transparent so live 3D hero & world show behind!) */
-    .overlay {
-      position: fixed; inset: 0; z-index: 20;
-      background: linear-gradient(180deg, rgba(12, 15, 22, 0.78) 0%, rgba(12, 15, 22, 0.9) 100%);
-      display: flex; flex-direction: column; align-items: center;
-      overflow-y: auto; padding: 12px 12px 28px;
-    }
+    /* COMPACT SIDE DRAWER (ALL 76 HEROES, CUSTOM DRESS, WEAPONS, CARS/HELICOPTERS/PLANES, GIANTS, 105 WORLDS IN ONE CLEAN PLACE!) */
+    #sideDrawer { position: fixed; top: 8px; right: 8px; bottom: 8px; width: min(305px, 86vw); z-index: 35; background: linear-gradient(165deg, rgba(13, 19, 34, 0.97), rgba(7, 10, 20, 0.98)); border: 1.5px solid var(--gold); border-radius: 18px; display: none; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8); }
+    #sideDrawer.open { display: flex; }
+    .sd-head { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+    .sd-tabs { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+    .sd-tab { border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: var(--muted); border-radius: 99px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .sd-tab.active { background: var(--cyan); color: #05101f; border-color: #a6f4ff; }
+    .sd-body { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .sd-item { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 7px 9px; cursor: pointer; text-align: left; }
+    .sd-item.active { border-color: var(--gold); background: rgba(240, 185, 65, 0.18); }
+    .sd-t { font-size: 12px; font-weight: 800; color: #FFE8A3; }
+    .sd-m { font-size: 10px; color: var(--muted); }
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+    .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.45); cursor: pointer; }
+
+    /* RESPONSIVE MENU OVERLAY (WORKS IN 9:16 PORTRAIT REEL + 16:9 LANDSCAPE + PC!) */
+    .overlay { position: fixed; inset: 0; z-index: 20; background: linear-gradient(180deg, rgba(12, 15, 22, 0.76) 0%, rgba(12, 15, 22, 0.92) 100%); display: flex; flex-direction: column; align-items: center; overflow-y: auto; padding: 10px 12px 24px; }
     .hidden { display: none !important; }
 
-    .brand-header {
-      display: flex; align-items: center; gap: 11px; width: 100%; max-width: 500px;
-      background: var(--panel); border: 1px solid rgba(240, 185, 65, 0.42);
-      border-radius: 16px; padding: 10px 12px; margin-bottom: 10px;
-    }
-    .brand-logo {
-      width: 62px; height: 62px; border-radius: 14px; object-fit: cover; object-position: center;
-      border: 2px solid var(--gold); flex-shrink: 0; background: #141821;
-    }
+    .menu-grid { width: 100%; max-width: 1060px; display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 720px) { .menu-grid { grid-template-columns: 0.95fr 1.25fr; align-items: start; } }
+    .menu-col { min-width: 0; display: flex; flex-direction: column; }
+
+    .brand-header { display: flex; align-items: center; gap: 10px; width: 100%; background: var(--panel); border: 1px solid rgba(240, 185, 65, 0.42); border-radius: 15px; padding: 9px 11px; margin-bottom: 8px; }
+    .brand-logo { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; border: 2px solid var(--gold); flex-shrink: 0; }
     .brand-meta { flex: 1; min-width: 0; }
-    .brand-title { font-size: 18px; font-weight: 900; color: var(--gold); margin: 0; }
-    .brand-sub { font-size: 11px; color: var(--muted); margin: 2px 0 0; }
+    .brand-title { font-size: 16px; font-weight: 900; color: var(--gold); margin: 0; }
+    .brand-sub { font-size: 10.5px; color: var(--muted); margin: 2px 0 0; }
+    .install-btn { border: none; border-radius: 9px; padding: 7px 10px; background: linear-gradient(135deg, #38BDF8, #0284C7); color: #fff; font-size: 11px; font-weight: 900; cursor: pointer; flex-shrink: 0; }
 
-    .install-btn {
-      border: none; border-radius: 10px; padding: 8px 11px;
-      background: linear-gradient(135deg, #38BDF8, #0284C7); color: #fff;
-      font-size: 11px; font-weight: 900; cursor: pointer; flex-shrink: 0;
-      box-shadow: 0 3px 12px rgba(2, 132, 199, 0.45);
-    }
-
-    .challenge-strip {
-      width: 100%; max-width: 500px; background: var(--crimson); color: #fff;
-      border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 800;
-      margin-bottom: 10px; text-align: center;
-    }
-
-    .section-row {
-      width: 100%; max-width: 500px; display: flex; justify-content: space-between;
-      align-items: center; margin: 6px 0;
-    }
-    .section-label {
-      font-size: 11px; font-weight: 800; color: var(--gold);
-      text-transform: uppercase; letter-spacing: 0.7px;
-    }
-    .mini-toggle {
-      background: var(--card); color: var(--text); border: 1px solid rgba(240, 185, 65, 0.4);
-      border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 800; cursor: pointer;
-    }
+    .challenge-strip { width: 100%; background: var(--crimson); color: #fff; border-radius: 10px; padding: 7px 10px; font-size: 11.5px; font-weight: 800; margin-bottom: 8px; text-align: center; }
+    .section-row { width: 100%; display: flex; justify-content: space-between; align-items: center; margin: 5px 0; gap: 6px; }
+    .section-label { font-size: 11px; font-weight: 800; color: var(--gold); text-transform: uppercase; letter-spacing: 0.5px; }
+    .mini-toggle { background: var(--card); color: var(--text); border: 1px solid rgba(240, 185, 65, 0.4); border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-weight: 800; cursor: pointer; }
     .mini-toggle.on { background: rgba(240, 185, 65, 0.25); color: #FFE394; border-color: var(--gold); }
 
-    /* 8 Free Hero Cards */
-    .hero-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
-      width: 100%; max-width: 500px; margin-bottom: 8px;
-    }
-    .hero-card {
-      background: var(--card); border: 2px solid transparent;
-      border-radius: 12px; padding: 5px; text-align: center; cursor: pointer;
-    }
+    .search-box { width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 12px; margin-bottom: 6px; }
+    .hero-strip { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; width: 100%; }
+    .hero-card { flex: 0 0 84px; background: var(--card); border: 2px solid transparent; border-radius: 11px; padding: 5px; text-align: center; cursor: pointer; }
     .hero-card.selected { border-color: var(--gold); background: rgba(240, 185, 65, 0.18); }
-    .hero-card img {
-      width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block;
-    }
-    .hero-card span { display: block; font-size: 10px; font-weight: 800; margin-top: 4px; color: var(--text); }
+    .hero-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block; }
+    .hero-card span { display: block; font-size: 9.5px; font-weight: 800; margin-top: 4px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .power-preview {
-      width: 100%; max-width: 500px; background: rgba(240, 185, 65, 0.12);
-      border: 1px solid rgba(240, 185, 65, 0.35); border-radius: 11px;
-      padding: 7px 11px; font-size: 11px; color: #FFE8A3; margin-bottom: 10px;
-    }
-
-    /* 15-World Manual Location Picker Strip */
-    .world-strip {
-      width: 100%; max-width: 500px; display: flex; gap: 7px;
-      overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
-      scrollbar-width: thin;
-    }
-    .world-chip {
-      flex: 0 0 auto; min-width: 116px; background: var(--card);
-      border: 1.5px solid rgba(255, 255, 255, 0.12); border-radius: 12px;
-      padding: 7px 9px; text-align: left; cursor: pointer;
-    }
-    .world-chip.selected {
-      border-color: var(--gold); background: rgba(240, 185, 65, 0.2);
-    }
+    .power-preview { width: 100%; background: rgba(240, 185, 65, 0.12); border: 1px solid rgba(240, 185, 65, 0.35); border-radius: 10px; padding: 6px 10px; font-size: 11px; color: #FFE8A3; margin: 6px 0 8px; }
+    .world-strip { width: 100%; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+    .world-chip { flex: 0 0 auto; min-width: 122px; background: var(--card); border: 1.5px solid rgba(255, 255, 255, 0.12); border-radius: 11px; padding: 6px 9px; text-align: left; cursor: pointer; }
+    .world-chip.selected { border-color: var(--gold); background: rgba(240, 185, 65, 0.2); }
     .world-chip .w-title { font-size: 11px; font-weight: 900; color: var(--text); }
     .world-chip .w-tag { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
 
-    .btn-primary {
-      width: 100%; max-width: 500px; padding: 14px; border: none; border-radius: 14px;
-      background: linear-gradient(135deg, #FFE28A, var(--gold)); color: #12151C;
-      font-size: 15px; font-weight: 900; letter-spacing: 0.5px; cursor: pointer;
-      margin-bottom: 10px; box-shadow: 0 6px 22px rgba(240, 185, 65, 0.32);
-    }
-
-    .mode-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
-      width: 100%; max-width: 500px; margin-bottom: 12px;
-    }
-    .mode-btn {
-      background: var(--card); color: var(--text);
-      border: 1px solid rgba(240, 185, 65, 0.28); border-radius: 11px;
-      padding: 9px 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;
-    }
+    .btn-primary { width: 100%; padding: 13px; border: none; border-radius: 13px; background: linear-gradient(135deg, #FFE28A, var(--gold)); color: #12151C; font-size: 14.5px; font-weight: 900; cursor: pointer; margin-bottom: 8px; box-shadow: 0 6px 20px rgba(240, 185, 65, 0.32); }
+    .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; width: 100%; margin-bottom: 8px; }
+    .mode-btn { background: var(--card); color: var(--text); border: 1px solid rgba(240, 185, 65, 0.28); border-radius: 10px; padding: 8px 7px; font-size: 11px; font-weight: 800; cursor: pointer; }
     .mode-btn.on { border-color: var(--gold); background: rgba(240, 185, 65, 0.22); color: #FFE394; }
 
-    .footer-links {
-      display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-      margin-top: 2px; font-size: 11.5px;
-    }
-    .footer-links a {
-      color: var(--muted); text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.16);
-      padding: 6px 10px; border-radius: 999px;
-    }
+    .footer-links { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin-top: 4px; font-size: 11px; }
+    .footer-links a { color: var(--muted); text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.16); padding: 5px 10px; border-radius: 999px; }
 
-    /* Game Over Stats */
-    .stat-card {
-      width: 100%; max-width: 460px; background: var(--panel);
-      border: 1px solid rgba(240, 185, 65, 0.42); border-radius: 16px;
-      padding: 15px; text-align: center; margin: 10px 0;
-    }
+    .stat-card { width: 100%; max-width: 460px; background: var(--panel); border: 1px solid rgba(240, 185, 65, 0.42); border-radius: 16px; padding: 14px; text-align: center; margin: 10px 0; }
     .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; }
     .stat-item { background: var(--card); border-radius: 10px; padding: 8px 4px; }
     .stat-val { font-size: 16px; font-weight: 900; color: var(--gold); }
     .stat-lbl { font-size: 9.5px; color: var(--muted); }
 
-    /* Install Helper Modal */
-    #installModal {
-      position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.75);
-      display: none; align-items: center; justify-content: center; padding: 16px;
-    }
-    .modal-box {
-      width: 100%; max-width: 380px; background: #141923;
-      border: 1px solid var(--gold); border-radius: 16px; padding: 16px; text-align: left;
-    }
+    #installModal { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.75); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { width: 100%; max-width: 380px; background: #141923; border: 1px solid var(--gold); border-radius: 16px; padding: 16px; text-align: left; }
     .modal-box h3 { margin: 0 0 8px; color: var(--gold); font-size: 16px; }
     .modal-box p { margin: 6px 0; font-size: 12.5px; color: var(--text); line-height: 1.45; }
   </style>
@@ -234,83 +117,115 @@
 <body>
   <canvas id="gameCanvas"></canvas>
 
-  <!-- In-Game HUD -->
+  <!-- CLEAN IN-GAME HUD -->
   <div id="hud">
     <div class="hud-box">
       <div class="hud-score" id="hudScore">0</div>
       <div class="hud-sub" id="hudWorld">1. Indian Village · 0m</div>
     </div>
     <div class="hud-actions">
-      <button class="icon-btn gold-on" id="btnNextWorld" title="Switch Location">🌍 NEXT</button>
-      <button class="icon-btn" id="btnHudAuto" title="Auto Switch Worlds">🔁 AUTO</button>
-      <button class="icon-btn" id="btnReel" title="9:16 Auto-Reel Recorder">🎥 REC</button>
+      <button class="icon-btn gold-on" id="btnSideMenu" title="Switch Hero, Dress, Guns, Cars/Planes, Giant, Worlds">🎒 MENU</button>
+      <button class="icon-btn" id="btnLight" title="Day / Sunset / Night">☀️</button>
+      <button class="icon-btn" id="btnNextWorld" title="Next World">🌍</button>
+      <button class="icon-btn" id="btnHudAuto" title="Auto Switch">🔁</button>
+      <button class="icon-btn" id="btnReel" title="9:16 Auto-Reel Recorder">🎥</button>
       <button class="icon-btn" id="btnMute" title="Mute / Unmute">🔊</button>
     </div>
   </div>
 
-  <!-- Active Divine Pickups Strip -->
   <div id="buffStrip"></div>
-
-  <!-- Live Telegraph & Pickup Banner -->
   <div id="alertBanner"></div>
 
-  <!-- Bottom Gameplay Pills -->
+  <!-- CLEAN BOTTOM GAMEPLAY CONTROLS -->
   <div id="playControls">
-    <button class="action-pill secondary" id="btnRewind">⏪ 5s REWIND</button>
-    <button class="action-pill" id="btnAttack">🛡️ ASTRA SHIELD BLAST</button>
+    <div class="ctrl-group">
+      <button class="action-pill secondary" id="btnRewind">⏪ 5s</button>
+    </div>
+    <div class="ctrl-group">
+      <button class="action-pill bomb-pill" id="btnBomb">💣 BOMB</button>
+      <button class="action-pill" id="btnAttack">⚡ FIRE</button>
+    </div>
   </div>
 
-  <!-- Main Menu Overlay -->
+  <!-- SIDE SWITCH DRAWER (NO SCREEN CLUTTER!) -->
+  <div id="sideDrawer">
+    <div class="sd-head">
+      <strong style="color:var(--gold);font-size:13px;">🎒 ASTRAGUARD LOADOUT</strong>
+      <button class="icon-btn" id="btnCloseDrawer">✕</button>
+    </div>
+    <div class="sd-tabs">
+      <button class="sd-tab active" data-tab="vehicle">🚗 Rides (20)</button>
+      <button class="sd-tab" data-tab="weapon">🔫 Guns (15)</button>
+      <button class="sd-tab" data-tab="bomb">💣 Bombs (6)</button>
+      <button class="sd-tab" data-tab="morph">🦍 Giants (5)</button>
+      <button class="sd-tab" data-tab="dress">👕 Dress</button>
+      <button class="sd-tab" data-tab="hero">🦸 Heroes (76)</button>
+      <button class="sd-tab" data-tab="world">🌍 Worlds (105)</button>
+    </div>
+    <div style="padding:6px 8px 0;"><input id="drawerSearch" class="search-box" placeholder="Search..." style="margin:0;" /></div>
+    <div id="drawerBody" class="sd-body"></div>
+  </div>
+
+  <!-- RESPONSIVE MAIN MENU (9:16 REEL PORTRAIT + 16:9 LANDSCAPE + PC) -->
   <div id="menuOverlay" class="overlay">
-    <div class="brand-header">
-      <img src="./icon-192.png" alt="Varnovya AstraGuard" class="brand-logo" onerror="this.onerror=null;this.src='./icon-512.png';" />
-      <div class="brand-meta">
-        <h1 class="brand-title">VARNOVYA: ASTRAGUARD</h1>
-        <p class="brand-sub">v3 Pro · Endless 15 Worlds · Real Unlimited Powers</p>
+    <div class="menu-grid">
+      <!-- Left Column: Brand, Play & Pro Modes -->
+      <div class="menu-col">
+        <div class="brand-header">
+          <img src="./icon-192.png" alt="Varnovya AstraGuard" class="brand-logo" onerror="this.onerror=null;this.src='./icon-512.png';" />
+          <div class="brand-meta">
+            <h1 class="brand-title">VARNOVYA: ASTRAGUARD v4</h1>
+            <p class="brand-sub">105 Worlds · 76 Heroes · Cars/Helis/Planes · Giant · Unlimited Weapons</p>
+          </div>
+          <button id="btnInstallApp" class="install-btn">⬇️ INSTALL</button>
+        </div>
+
+        <div id="challengeStrip" class="challenge-strip hidden"></div>
+
+        <button id="btnPlay" class="btn-primary">▶ PLAY ENDLESS MULTIVERSE</button>
+
+        <div class="mode-grid">
+          <button id="btnMenuDress" class="mode-btn">👕 Custom Dress Studio</button>
+          <button id="btnDaily" class="mode-btn">🌍 Daily Global Track</button>
+          <button id="btnMp3" class="mode-btn">🎵 My MP3 Beat-Sync</button>
+          <button id="btnMidnight" class="mode-btn">🌙 Midnight Mode (1.5x)</button>
+          <button id="btnPermadeath" class="mode-btn">💀 Permadeath Scars</button>
+          <button id="btnBattery" class="mode-btn">🔋 Battery Alert (2x)</button>
+          <button id="btnMic" class="mode-btn">🎙️ Mic Shout-Jump</button>
+          <button id="btnMenuRides" class="mode-btn">🚁 Rides &amp; Giants</button>
+        </div>
+        <input type="file" id="mp3Input" accept="audio/*" class="hidden" />
+
+        <div class="footer-links">
+          <a href="../varnovya.html">🏛️ Varnovya Hub</a>
+          <a href="../index.html">🏠 Figentra Home</a>
+          <a href="../chakravyuh/">⚔️ Chakravyuh 3D</a>
+        </div>
       </div>
-      <button id="btnInstallApp" class="install-btn">⬇️ INSTALL</button>
-    </div>
 
-    <div id="challengeStrip" class="challenge-strip hidden"></div>
+      <!-- Right Column: 76 Heroes & 105 Locations -->
+      <div class="menu-col">
+        <div class="section-row">
+          <span class="section-label">1. Choose 3D Hero (76 Free)</span>
+          <span style="font-size:10px;color:var(--muted);">∞ Unlimited Power</span>
+        </div>
+        <input id="heroSearch" class="search-box" placeholder="Search 76 heroes (Veer, Garud, Ninja, Robot, Lion, Dino...)" />
+        <div id="heroGrid" class="hero-strip"></div>
+        <div id="powerPreview" class="power-preview"></div>
 
-    <div class="section-row">
-      <span class="section-label">1. Choose Hero (All 8 Free)</span>
-      <span style="font-size:10.5px;color:var(--muted);">∞ Unlimited Power</span>
-    </div>
-    <div id="heroGrid" class="hero-grid"></div>
-    <div id="powerPreview" class="power-preview"></div>
-
-    <div class="section-row">
-      <span class="section-label">2. Choose Starting Location (15 Worlds)</span>
-      <button id="btnMenuAuto" class="mini-toggle on">🔁 Auto-Switch: ON</button>
-    </div>
-    <div id="worldStrip" class="world-strip"></div>
-
-    <button id="btnPlay" class="btn-primary">▶ PLAY ENDLESS MULTIVERSE</button>
-
-    <div class="section-row">
-      <span class="section-label">3. Pro, Viral &amp; Hatke Modes</span>
-    </div>
-    <div class="mode-grid">
-      <button id="btnDaily" class="mode-btn">🌍 Daily Global Track</button>
-      <button id="btnMp3" class="mode-btn">🎵 My MP3 Beat-Sync</button>
-      <button id="btnMidnight" class="mode-btn">🌙 Midnight Mode (1.5x)</button>
-      <button id="btnPermadeath" class="mode-btn">💀 Permadeath Scars</button>
-      <button id="btnBattery" class="mode-btn">🔋 Battery Alert (2x)</button>
-      <button id="btnMic" class="mode-btn">🎙️ Mic Shout-Jump</button>
-    </div>
-    <input type="file" id="mp3Input" accept="audio/*" class="hidden" />
-
-    <div class="footer-links">
-      <a href="../varnovya.html">🏛️ Varnovya Hub</a>
-      <a href="../index.html">🏠 Figentra Home</a>
-      <a href="../chakravyuh/">👻 Next: Chakravyuh</a>
+        <div class="section-row">
+          <span class="section-label">2. Choose Starting Location (105 Worlds)</span>
+          <button id="btnMenuAuto" class="mini-toggle on">🔁 Auto-Switch: ON</button>
+        </div>
+        <input id="worldSearch" class="search-box" placeholder="Search 105 worlds (Village, Railway, Airport, City, Space...)" />
+        <div id="worldStrip" class="world-strip"></div>
+      </div>
     </div>
   </div>
 
-  <!-- Game Over Overlay -->
+  <!-- GAME OVER OVERLAY -->
   <div id="gameOverOverlay" class="overlay hidden">
-    <div class="brand-header">
+    <div class="brand-header" style="max-width:460px;">
       <img src="./icon-192.png" alt="Varnovya AstraGuard" class="brand-logo" onerror="this.onerror=null;this.src='./icon-512.png';" />
       <div class="brand-meta">
         <h2 class="brand-title" style="color:#ff6b6b;">RUN ENDED</h2>
@@ -329,57 +244,50 @@
       </div>
     </div>
 
-    <button id="btnGoRewind" class="btn-primary" style="background:linear-gradient(135deg,#38bdf8,#0284c7);color:#fff;">⏪ 5s TIME REWIND (CONTINUE)</button>
-    <button id="btnRestart" class="btn-primary">⚡ INSTANT ZERO-WAIT RESTART</button>
+    <button id="btnGoRewind" class="btn-primary" style="max-width:460px;background:linear-gradient(135deg,#38bdf8,#0284c7);color:#fff;">⏪ 5s TIME REWIND (CONTINUE)</button>
+    <button id="btnRestart" class="btn-primary" style="max-width:460px;">⚡ INSTANT ZERO-WAIT RESTART</button>
 
-    <div class="mode-grid">
+    <div class="mode-grid" style="max-width:460px;">
       <button id="btnShareGhost" class="mode-btn">👻 Ghost Race Link</button>
       <button id="btnShareRelay" class="mode-btn">🏃 Pass-Baton Relay</button>
       <button id="btnShareTroll" class="mode-btn">😈 Troll Trap Link</button>
       <button id="btnShareDaily" class="mode-btn">📋 Emoji Scorecard</button>
     </div>
 
-    <button id="btnBackMenu" class="mode-btn" style="width:100%;max-width:500px;">🏠 Change Hero / Location</button>
+    <button id="btnBackMenu" class="mode-btn" style="width:100%;max-width:460px;">🏠 Change Hero / Location</button>
   </div>
 
-  <!-- Install Guide Fallback Modal -->
+  <!-- INSTALL HELPER MODAL -->
   <div id="installModal">
     <div class="modal-box">
-      <h3>⬇️ Install AstraGuard App</h3>
+      <h3>⬇️ Install AstraGuard v4</h3>
       <p>1. Chrome ke upar right mein <b>⋮ (3 dots)</b> par tap karo.</p>
-      <p>2. <b>"Add to Home screen"</b> → <b>"Install"</b> (ya <b>"Create shortcut"</b>) dabao.</p>
-      <p style="color:var(--muted);font-size:11px;">Game seedha app icon ki tarah Home screen par save ho jayega!</p>
+      <p>2. <b>"Add to Home screen"</b> → <b>"Install"</b> dabao.</p>
       <button id="btnCloseModal" class="btn-primary" style="margin:10px 0 0;padding:10px;">OK, SAMJHA</button>
     </div>
   </div>
 
-  <!-- Three.js + AstraGuard v3 Scripts -->
+  <!-- Three.js + AstraGuard v4 Scripts (?v=40 Cache Buster) -->
   <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
-  <script src="./game-data.js"></script>
-  <script src="./sound-engine.js"></script>
-  <script src="./world-textures.js"></script>
-  <script src="./v2-modes.js"></script>
-  <script src="./game-engine.js"></script>
+  <script src="./game-data.js?v=40"></script>
+  <script src="./sound-engine.js?v=40"></script>
+  <script src="./world-textures.js?v=40"></script>
+  <script src="./v2-modes.js?v=40"></script>
+  <script src="./game-engine.js?v=40"></script>
 
   <script>
     (function () {
       'use strict';
 
-      const canvas = document.getElementById('gameCanvas');
-      const hud = document.getElementById('hud');
-      const buffStrip = document.getElementById('buffStrip');
-      const playControls = document.getElementById('playControls');
-      const menuOverlay = document.getElementById('menuOverlay');
-      const gameOverOverlay = document.getElementById('gameOverOverlay');
-      const alertBanner = document.getElementById('alertBanner');
-      const heroGrid = document.getElementById('heroGrid');
-      const worldStrip = document.getElementById('worldStrip');
-      const powerPreview = document.getElementById('powerPreview');
-      const btnAttack = document.getElementById('btnAttack');
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('gameCanvas');
+      const hud = $('hud'), buffStrip = $('buffStrip'), playControls = $('playControls');
+      const menuOverlay = $('menuOverlay'), gameOverOverlay = $('gameOverOverlay'), alertBanner = $('alertBanner');
+      const heroGrid = $('heroGrid'), worldStrip = $('worldStrip'), powerPreview = $('powerPreview');
+      const btnAttack = $('btnAttack'), btnBomb = $('btnBomb');
+      const sideDrawer = $('sideDrawer'), drawerBody = $('drawerBody'), drawerSearch = $('drawerSearch');
 
-      let alertTimer = null;
-      let lastRunResult = null;
-      let deferredInstallPrompt = null;
+      let alertTimer = null, lastRunResult = null, deferredInstallPrompt = null, activeDrawerTab = 'vehicle';
 
       function showAlert(msg, type) {
         alertBanner.textContent = msg;
@@ -389,19 +297,20 @@
         alertTimer = setTimeout(() => { alertBanner.style.display = 'none'; }, 1950);
       }
 
-      function updateHeroPowerUI(heroData) {
-        powerPreview.innerHTML = '<b>' + heroData.powerIcon + ' ' + heroData.powerName + ' (Unlimited):</b> ' + heroData.powerDesc;
-        btnAttack.textContent = heroData.powerIcon + ' ' + heroData.powerName.toUpperCase();
+      function updateAttackButtonsUI() {
+        const hero = ASTRA_DATA.getHero(engine.selectedHeroId);
+        const wpn = ASTRA_DATA.getWeapon(engine.selectedWeaponId);
+        const bmb = ASTRA_DATA.getBomb(engine.selectedBombId);
+        powerPreview.innerHTML = '<b>' + hero.powerIcon + ' ' + hero.powerName + ' (Unlimited):</b> ' + hero.powerDesc;
+        btnAttack.textContent = (wpn.cat === 'hero' ? hero.powerIcon : wpn.icon) + ' ' + (wpn.cat === 'hero' ? 'POWER' : wpn.name.split(' ')[0].toUpperCase());
+        btnBomb.textContent = bmb.icon + ' BOMB';
       }
 
       function syncAutoSwitchButtons() {
         const isOn = AstraV2.autoSwitchWorlds;
-        const btnMenu = document.getElementById('btnMenuAuto');
-        const btnHud = document.getElementById('btnHudAuto');
-        btnMenu.classList.toggle('on', isOn);
-        btnMenu.textContent = isOn ? '🔁 Auto-Switch: ON' : '🔒 Stay in World';
-        btnHud.classList.toggle('gold-on', isOn);
-        btnHud.textContent = isOn ? '🔁 AUTO:ON' : '🔒 FIXED';
+        $('btnMenuAuto').classList.toggle('on', isOn);
+        $('btnMenuAuto').textContent = isOn ? '🔁 Auto-Switch: ON' : '🔒 Stay in World';
+        $('btnHudAuto').classList.toggle('gold-on', isOn);
       }
 
       const engine = new AstraGameEngine(canvas, {
@@ -409,9 +318,11 @@
           if (st === 'playing') {
             menuOverlay.classList.add('hidden');
             gameOverOverlay.classList.add('hidden');
+            sideDrawer.classList.remove('open');
             hud.style.display = 'flex';
             buffStrip.style.display = 'flex';
             playControls.style.display = 'flex';
+            updateAttackButtonsUI();
           }
         },
         onWorldChange(world, split) {
@@ -421,17 +332,15 @@
         onAlert: showAlert,
         onRewind() {
           gameOverOverlay.classList.add('hidden');
-          hud.style.display = 'flex';
-          buffStrip.style.display = 'flex';
-          playControls.style.display = 'flex';
+          hud.style.display = 'flex'; buffStrip.style.display = 'flex'; playControls.style.display = 'flex';
         },
         onHudUpdate(h) {
-          document.getElementById('hudScore').textContent = h.score;
-          document.getElementById('hudWorld').textContent = h.world.icon + ' ' + h.world.name + ' · ' + h.distance + 'm · 🪙' + h.coins + ' · 👽' + h.kills;
-          document.getElementById('btnRewind').disabled = !h.canRewind;
+          $('hudScore').textContent = h.score;
+          $('hudWorld').textContent = h.world.icon + ' ' + h.world.name + ' · ' + h.distance + 'm · 🪙' + h.coins + ' · 👽' + h.kills;
+          $('btnRewind').disabled = !h.canRewind;
 
-          // Active Divine Pickups Chips
           let html = '';
+          if (h.feverTimer > 0) html += '<span class="buff-chip" style="border-color:#ff2be6;">🔥 FEVER ' + Math.ceil(h.feverTimer) + 's</span>';
           Object.keys(h.buffs).forEach((k) => {
             if (h.buffs[k] > 0) {
               const info = ASTRA_DATA.UNIQUE_PICKUPS[k];
@@ -442,213 +351,198 @@
         },
         onGameOver(res) {
           lastRunResult = res;
-          hud.style.display = 'none';
-          buffStrip.style.display = 'none';
-          playControls.style.display = 'none';
+          hud.style.display = 'none'; buffStrip.style.display = 'none'; playControls.style.display = 'none';
+          sideDrawer.classList.remove('open');
           gameOverOverlay.classList.remove('hidden');
-          document.getElementById('goSubtitle').textContent = res.heroName + ' · ' + res.worldName;
-          document.getElementById('goScore').textContent = res.score;
-          document.getElementById('goBest').textContent = res.bestScore;
-          document.getElementById('goDist').textContent = res.distance + 'm';
-          document.getElementById('goKills').textContent = res.kills;
-          document.getElementById('goGold').textContent = res.coins;
-          document.getElementById('btnGoRewind').classList.toggle('hidden', !res.canRewind);
+          $('goSubtitle').textContent = res.heroName + ' · ' + res.worldName;
+          $('goScore').textContent = res.score; $('goBest').textContent = res.bestScore;
+          $('goDist').textContent = res.distance + 'm'; $('goKills').textContent = res.kills; $('goGold').textContent = res.coins;
+          $('btnGoRewind').classList.toggle('hidden', !res.canRewind);
         }
       });
 
-      // Render 8 Free Heroes
-      ASTRA_DATA.HEROES.forEach((h) => {
-        const card = document.createElement('div');
-        card.className = 'hero-card' + (h.id === engine.selectedHeroId ? ' selected' : '');
-        const img = document.createElement('img');
-        img.alt = h.name;
-        ASTRA_DATA.attachHeroImage(img, h);
-        const label = document.createElement('span');
-        label.textContent = h.name;
-        card.append(img, label);
-        card.onclick = () => {
-          document.querySelectorAll('.hero-card').forEach((c) => c.classList.remove('selected'));
-          card.classList.add('selected');
-          const sel = engine.setHero(h.id);
-          updateHeroPowerUI(sel);
-        };
-        heroGrid.appendChild(card);
-      });
-      updateHeroPowerUI(ASTRA_DATA.getHero(engine.selectedHeroId));
-
-      // Render 15 Living Locations Picker
-      ASTRA_DATA.WORLDS.forEach((w, idx) => {
-        const chip = document.createElement('div');
-        chip.className = 'world-chip' + (idx === AstraV2.selectedWorldIndex ? ' selected' : '');
-        chip.innerHTML = '<div class="w-title">' + w.icon + ' ' + w.index + '. ' + w.name + '</div><div class="w-tag">' + w.hindiTag + '</div>';
-        chip.onclick = () => {
-          document.querySelectorAll('.world-chip').forEach((c) => c.classList.remove('selected'));
-          chip.classList.add('selected');
-          engine.previewWorld(idx);
-        };
-        worldStrip.appendChild(chip);
-      });
-
-      syncAutoSwitchButtons();
-      document.getElementById('btnMenuAuto').onclick = () => {
-        AstraV2.toggleAutoSwitchWorlds();
-        syncAutoSwitchButtons();
-      };
-      document.getElementById('btnHudAuto').onclick = () => {
-        const on = AstraV2.toggleAutoSwitchWorlds();
-        syncAutoSwitchButtons();
-        showAlert(on ? '🔁 AUTO WORLD SWITCH: ON' : '🔒 STAYING IN CURRENT WORLD', 'gold');
-      };
-      document.getElementById('btnNextWorld').onclick = () => engine.switchWorldManual(1);
-
-      // Incoming Viral Challenge Banner
-      const bannerTxt = AstraV2.getIncomingChallengeBanner();
-      if (bannerTxt) {
-        const strip = document.getElementById('challengeStrip');
-        strip.textContent = bannerTxt;
-        strip.classList.remove('hidden');
+      /* ---------------- RENDER 76 HEROES & 105 WORLDS IN MENU ---------------- */
+      function renderMenuHeroes() {
+        const q = ($('heroSearch').value || '').trim().toLowerCase();
+        heroGrid.innerHTML = '';
+        const list = q ? ASTRA_DATA.HEROES.filter((h) => (h.name + ' ' + h.title + ' ' + (h.category || '')).toLowerCase().includes(q)) : ASTRA_DATA.HEROES;
+        list.forEach((h) => {
+          const card = document.createElement('div');
+          card.className = 'hero-card' + (h.id === engine.selectedHeroId ? ' selected' : '');
+          const img = document.createElement('img'); img.alt = h.name; img.loading = 'lazy';
+          ASTRA_DATA.attachHeroImage(img, h);
+          const lbl = document.createElement('span'); lbl.textContent = h.name;
+          card.append(img, lbl);
+          card.onclick = () => { engine.setHero(h.id); renderMenuHeroes(); updateAttackButtonsUI(); };
+          heroGrid.appendChild(card);
+        });
       }
 
-      // Main Play & Gameplay Buttons
-      document.getElementById('btnPlay').onclick = () => engine.startGame(AstraV2.mode === 'standard' ? 'standard' : AstraV2.mode);
-      document.getElementById('btnDaily').onclick = () => engine.startGame('daily');
-      document.getElementById('btnRestart').onclick = () => engine.startGame(AstraV2.mode);
-      document.getElementById('btnBackMenu').onclick = () => {
-        gameOverOverlay.classList.add('hidden');
-        menuOverlay.classList.remove('hidden');
+      function renderMenuWorlds() {
+        const q = ($('worldSearch').value || '').trim().toLowerCase();
+        worldStrip.innerHTML = '';
+        const list = q ? ASTRA_DATA.WORLDS.filter((w) => (w.name + ' ' + w.hindiTag).toLowerCase().includes(q)) : ASTRA_DATA.WORLDS;
+        list.slice(0, 105).forEach((w) => {
+          const idx = ASTRA_DATA.WORLDS.indexOf(w);
+          const chip = document.createElement('div');
+          chip.className = 'world-chip' + (idx === engine.worldIndex ? ' selected' : '');
+          chip.innerHTML = '<div class="w-title">' + w.icon + ' ' + w.index + '. ' + w.name + '</div><div class="w-tag">' + w.hindiTag + '</div>';
+          chip.onclick = () => { engine.previewWorld(idx); renderMenuWorlds(); };
+          worldStrip.appendChild(chip);
+        });
+      }
+
+      renderMenuHeroes();
+      renderMenuWorlds();
+      updateAttackButtonsUI();
+      $('heroSearch').oninput = renderMenuHeroes;
+      $('worldSearch').oninput = renderMenuWorlds;
+
+      /* ---------------- SIDE DRAWER (RIDES, WEAPONS, BOMBS, GIANTS, CUSTOM DRESS, HEROES, WORLDS) ---------------- */
+      function openDrawer(tab) {
+        if (tab) activeDrawerTab = tab;
+        document.querySelectorAll('.sd-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === activeDrawerTab));
+        drawerSearch.value = '';
+        drawerSearch.style.display = activeDrawerTab === 'dress' ? 'none' : 'block';
+        sideDrawer.classList.add('open');
+        renderDrawer();
+      }
+
+      function renderDrawer() {
+        drawerBody.innerHTML = '';
+        const q = (drawerSearch.value || '').trim().toLowerCase();
+        const tab = activeDrawerTab;
+
+        if (tab === 'dress') {
+          const makeSwatches = (title, key) => {
+            const lbl = document.createElement('div'); lbl.className = 'sd-t'; lbl.textContent = title;
+            const row = document.createElement('div'); row.className = 'swatch-row';
+            ASTRA_DATA.DRESS_COLORS.forEach((col) => {
+              const sw = document.createElement('div'); sw.className = 'swatch'; sw.style.background = col;
+              sw.onclick = () => { const p = {}; p[key] = col; engine.setCustomDress(p); showAlert('👕 Custom Dress Updated!', 'gold'); };
+              row.appendChild(sw);
+            });
+            drawerBody.append(lbl, row);
+          };
+          makeSwatches('1. Suit Main Color', 'suitPrimary');
+          makeSwatches('2. Armor Accent Color', 'suitSecondary');
+          makeSwatches('3. Cape Color', 'capeColor');
+          makeSwatches('4. Power Glow Color', 'glowColor');
+
+          const aLbl = document.createElement('div'); aLbl.className = 'sd-t'; aLbl.textContent = '5. Wings / Gear Accessory';
+          drawerBody.appendChild(aLbl);
+          ASTRA_DATA.DRESS_ACCESSORIES.forEach((ac) => {
+            const el = document.createElement('div');
+            el.className = 'sd-item' + (engine.customDress.accessory === ac.id ? ' active' : '');
+            el.innerHTML = '<div class="sd-t">' + ac.icon + ' ' + ac.name + '</div>';
+            el.onclick = () => { engine.setCustomDress({ accessory: ac.id }); renderDrawer(); };
+            drawerBody.appendChild(el);
+          });
+
+          const rst = document.createElement('button'); rst.className = 'mode-btn'; rst.textContent = '↻ Reset Default Hero Dress';
+          rst.onclick = () => { engine.resetCustomDress(); showAlert('Dress Reset!', 'gold'); renderDrawer(); };
+          drawerBody.appendChild(rst);
+          return;
+        }
+
+        let items = [];
+        if (tab === 'vehicle') items = ASTRA_DATA.VEHICLES.map((v) => ({ t: v.icon + ' ' + v.name, m: (v.flying ? '✈ FLYING' : v.smash ? '💥 SMASH' : '⚡ FAST') + ' • ' + v.speedMult + 'x', a: engine.selectedVehicleId === v.id, fn: () => engine.setVehicle(v.id) }));
+        else if (tab === 'weapon') items = ASTRA_DATA.WEAPONS.map((w) => ({ t: w.icon + ' ' + w.name, m: '∞ Unlimited • Spread ' + w.spread + 'x', a: engine.selectedWeaponId === w.id, fn: () => { engine.setWeapon(w.id); updateAttackButtonsUI(); showAlert(w.icon + ' ' + w.name, 'gold'); } }));
+        else if (tab === 'bomb') items = ASTRA_DATA.BOMBS.map((b) => ({ t: b.icon + ' ' + b.name, m: '∞ Unlimited • Blast ' + b.radius + 'm', a: engine.selectedBombId === b.id, fn: () => { engine.setBomb(b.id); updateAttackButtonsUI(); showAlert(b.icon + ' ' + b.name, 'gold'); } }));
+        else if (tab === 'morph') items = ASTRA_DATA.GIANT_MORPHS.map((m) => ({ t: m.icon + ' ' + m.name, m: m.flying ? '✈ Flying Beast' : m.smash ? '💥 Smash All Obstacles' : 'Normal Form', a: engine.selectedMorphId === m.id, fn: () => engine.setMorph(m.id) }));
+        else if (tab === 'hero') items = ASTRA_DATA.HEROES.map((h) => ({ t: (h.emblem || h.powerIcon) + ' ' + h.name, m: h.title, a: engine.selectedHeroId === h.id, fn: () => { engine.setHero(h.id); updateAttackButtonsUI(); renderMenuHeroes(); } }));
+        else if (tab === 'world') items = ASTRA_DATA.WORLDS.map((w, idx) => ({ t: w.icon + ' #' + w.index + ' ' + w.name, m: w.hindiTag, a: engine.worldIndex === idx, fn: () => { engine.selectWorldByIndex(idx); renderMenuWorlds(); } }));
+
+        if (q) items = items.filter((it) => (it.t + ' ' + it.m).toLowerCase().includes(q));
+        items.forEach((it) => {
+          const el = document.createElement('div');
+          el.className = 'sd-item' + (it.a ? ' active' : '');
+          el.innerHTML = '<div class="sd-t">' + it.t + '</div><div class="sd-m">' + it.m + '</div>';
+          el.onclick = () => { it.fn(); renderDrawer(); if (tab === 'world' || tab === 'vehicle' || tab === 'morph') sideDrawer.classList.remove('open'); };
+          drawerBody.appendChild(el);
+        });
+      }
+
+      document.querySelectorAll('.sd-tab').forEach((t) => { t.onclick = () => openDrawer(t.dataset.tab); });
+      drawerSearch.oninput = renderDrawer;
+      $('btnSideMenu').onclick = () => sideDrawer.classList.contains('open') ? sideDrawer.classList.remove('open') : openDrawer(activeDrawerTab);
+      $('btnCloseDrawer').onclick = () => sideDrawer.classList.remove('open');
+      $('btnMenuDress').onclick = () => openDrawer('dress');
+      $('btnMenuRides').onclick = () => openDrawer('vehicle');
+
+      /* ---------------- CORE BUTTONS ---------------- */
+      syncAutoSwitchButtons();
+      $('btnMenuAuto').onclick = () => { AstraV2.toggleAutoSwitchWorlds(); syncAutoSwitchButtons(); };
+      $('btnHudAuto').onclick = () => { const on = AstraV2.toggleAutoSwitchWorlds(); syncAutoSwitchButtons(); showAlert(on ? '🔁 AUTO WORLD SWITCH: ON' : '🔒 STAYING IN WORLD', 'gold'); };
+      $('btnNextWorld').onclick = () => engine.switchWorldManual(1);
+      $('btnLight').onclick = () => {
+        const m = engine.cycleLightingMode();
+        $('btnLight').textContent = m === 'night' ? '🌙' : m === 'sunset' ? '🌇' : '☀️';
+        showAlert(m === 'day' ? '☀️ Daylight' : m === 'sunset' ? '🌇 Golden Sunset' : '🌙 Horror Night', 'gold');
       };
 
-      // Unlimited Real Hero Attack Button (Tap or TouchStart for zero lag!)
+      const bannerTxt = AstraV2.getIncomingChallengeBanner();
+      if (bannerTxt) { $('challengeStrip').textContent = bannerTxt; $('challengeStrip').classList.remove('hidden'); }
+
+      $('btnPlay').onclick = () => engine.startGame(AstraV2.mode === 'standard' ? 'standard' : AstraV2.mode);
+      $('btnDaily').onclick = () => engine.startGame('daily');
+      $('btnRestart').onclick = () => engine.startGame(AstraV2.mode);
+      $('btnBackMenu').onclick = () => { gameOverOverlay.classList.add('hidden'); menuOverlay.classList.remove('hidden'); };
+
       btnAttack.addEventListener('touchstart', (e) => { e.preventDefault(); engine.triggerHeroAttack(); }, { passive: false });
       btnAttack.onclick = () => engine.triggerHeroAttack();
+      btnBomb.addEventListener('touchstart', (e) => { e.preventDefault(); engine.triggerBombThrow(); }, { passive: false });
+      btnBomb.onclick = () => engine.triggerBombThrow();
+      $('btnRewind').onclick = () => engine.triggerRewind();
+      $('btnGoRewind').onclick = () => engine.triggerRewind();
 
-      document.getElementById('btnRewind').onclick = () => engine.triggerRewind();
-      document.getElementById('btnGoRewind').onclick = () => engine.triggerRewind();
-
-      // Working PWA Download / Install App Button
-      const btnInstall = document.getElementById('btnInstallApp');
-      const installModal = document.getElementById('installModal');
-      if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
-        btnInstall.classList.add('hidden');
-      }
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredInstallPrompt = e;
-        btnInstall.classList.remove('hidden');
-      });
-      window.addEventListener('appinstalled', () => {
-        deferredInstallPrompt = null;
-        btnInstall.classList.add('hidden');
-        showAlert('✅ ASTRAGUARD INSTALLED!', 'gold');
-      });
+      // PWA Install
+      const btnInstall = $('btnInstallApp'), installModal = $('installModal');
+      if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) btnInstall.classList.add('hidden');
+      window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; btnInstall.classList.remove('hidden'); });
+      window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; btnInstall.classList.add('hidden'); showAlert('✅ ASTRAGUARD INSTALLED!', 'gold'); });
       btnInstall.onclick = async () => {
-        if (deferredInstallPrompt) {
-          deferredInstallPrompt.prompt();
-          const { outcome } = await deferredInstallPrompt.userChoice;
-          deferredInstallPrompt = null;
-          if (outcome === 'accepted') btnInstall.classList.add('hidden');
-        } else {
-          installModal.style.display = 'flex';
-        }
+        if (deferredInstallPrompt) { deferredInstallPrompt.prompt(); const { outcome } = await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; if (outcome === 'accepted') btnInstall.classList.add('hidden'); }
+        else installModal.style.display = 'flex';
       };
-      document.getElementById('btnCloseModal').onclick = () => { installModal.style.display = 'none'; };
+      $('btnCloseModal').onclick = () => { installModal.style.display = 'none'; };
 
-      // Mute toggle
-      const btnMute = document.getElementById('btnMute');
-      btnMute.textContent = AstraSound.muted ? '🔇' : '🔊';
-      btnMute.onclick = () => {
-        btnMute.textContent = AstraSound.toggleMute() ? '🔇' : '🔊';
-      };
+      $('btnMute').textContent = AstraSound.muted ? '🔇' : '🔊';
+      $('btnMute').onclick = () => { $('btnMute').textContent = AstraSound.toggleMute() ? '🔇' : '🔊'; };
 
-      // 9:16 Auto-Reel Recorder
-      const btnReel = document.getElementById('btnReel');
-      btnReel.onclick = async () => {
+      $('btnReel').onclick = async () => {
         if (!AstraV2.isRecording) {
           const r = AstraV2.startReelRecording(canvas);
-          if (r.ok) {
-            btnReel.classList.add('active');
-            btnReel.textContent = '⏹ STOP';
-            showAlert('🎥 REEL RECORDING ON!', 'gold');
-          } else {
-            showAlert(r.reason, 'danger');
-          }
+          if (r.ok) { $('btnReel').classList.add('active'); $('btnReel').textContent = '⏹'; showAlert('🎥 REEL RECORDING ON!', 'gold'); }
+          else showAlert(r.reason, 'danger');
         } else {
-          btnReel.classList.remove('active');
-          btnReel.textContent = '🎥 REC';
+          $('btnReel').classList.remove('active'); $('btnReel').textContent = '🎥';
           const out = await AstraV2.stopReelRecording();
           showAlert(out.ok ? '✅ REEL SAVED!' : 'Recording stopped', 'gold');
         }
       };
 
-      // Local MP3 Beat-Sync
-      const mp3Input = document.getElementById('mp3Input');
-      const btnMp3 = document.getElementById('btnMp3');
-      btnMp3.onclick = () => mp3Input.click();
+      const mp3Input = $('mp3Input');
+      $('btnMp3').onclick = () => mp3Input.click();
       mp3Input.onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        AstraSound.loadCustomMP3(file)
-          .then((info) => {
-            btnMp3.classList.add('on');
-            btnMp3.textContent = '🎵 ' + info.name;
-            showAlert('🎵 BEAT-SYNC READY: ' + info.name, 'gold');
-          })
-          .catch(() => showAlert('MP3 load nahi ho saka', 'danger'));
+        const file = e.target.files && e.target.files[0]; if (!file) return;
+        AstraSound.loadCustomMP3(file).then((info) => { $('btnMp3').classList.add('on'); $('btnMp3').textContent = '🎵 ' + info.name; showAlert('🎵 BEAT-SYNC READY: ' + info.name, 'gold'); }).catch(() => showAlert('MP3 load nahi ho saka', 'danger'));
       };
 
-      // Hatke Toggles
-      const btnMid = document.getElementById('btnMidnight');
-      if (AstraV2.isMidnightActive()) btnMid.classList.add('on');
-      btnMid.onclick = () => {
-        btnMid.classList.toggle('on', AstraV2.toggleMidnight());
-        engine.previewWorld(AstraV2.selectedWorldIndex);
-      };
+      if (AstraV2.isMidnightActive()) $('btnMidnight').classList.add('on');
+      $('btnMidnight').onclick = () => { $('btnMidnight').classList.toggle('on', AstraV2.toggleMidnight()); engine.previewWorld(engine.worldIndex); };
+      if (AstraV2.permadeathEnabled) $('btnPermadeath').classList.add('on');
+      $('btnPermadeath').onclick = () => $('btnPermadeath').classList.toggle('on', AstraV2.togglePermadeath());
+      $('btnBattery').onclick = () => { $('btnBattery').classList.toggle('on', AstraV2.toggleBatteryDemo()); engine.previewWorld(engine.worldIndex); };
+      $('btnMic').onclick = async () => { const r = await AstraV2.toggleMicControl(); $('btnMic').classList.toggle('on', r.active); if (r.reason) showAlert(r.reason, 'danger'); else showAlert(r.active ? '🎙️ SHOUT TO JUMP ON!' : '🎙️ Mic OFF', 'gold'); };
 
-      const btnPerm = document.getElementById('btnPermadeath');
-      if (AstraV2.permadeathEnabled) btnPerm.classList.add('on');
-      btnPerm.onclick = () => btnPerm.classList.toggle('on', AstraV2.togglePermadeath());
+      async function shareAction(title, text, url) { const res = await AstraV2.copyOrShare(title, text, url); showAlert(res.ok ? '✅ LINK COPIED / SHARED!' : 'Share allow karein', res.ok ? 'gold' : 'danger'); }
+      $('btnShareGhost').onclick = () => { if (lastRunResult) shareAction('Beat my AstraGuard Ghost!', 'Mere Ghost ko ' + lastRunResult.distance + 'm par harao!', AstraV2.buildGhostShareLink(lastRunResult.heroId, lastRunResult.distance)); };
+      $('btnShareRelay').onclick = () => { if (lastRunResult) shareAction('AstraGuard Relay Baton!', 'Maine ' + lastRunResult.distance + 'm tak pahuncha diya — aage tum daudo!', AstraV2.buildRelayShareLink(lastRunResult.heroId, lastRunResult.distance, lastRunResult.score, lastRunResult.worldsCleared)); };
+      $('btnShareTroll').onclick = () => shareAction('AstraGuard Troll Track!', 'Yeh impossible Troll Gauntlet try karo!', AstraV2.buildTrollShareLink());
+      $('btnShareDaily').onclick = () => { if (lastRunResult) shareAction('AstraGuard v4 Scorecard', AstraV2.buildDailyEmojiScorecard(lastRunResult.heroName, lastRunResult.score, lastRunResult.distance, lastRunResult.worldsCleared, lastRunResult.bossHits), ''); };
 
-      const btnBat = document.getElementById('btnBattery');
-      btnBat.onclick = () => {
-        btnBat.classList.toggle('on', AstraV2.toggleBatteryDemo());
-        engine.previewWorld(AstraV2.selectedWorldIndex);
-      };
-
-      const btnMic = document.getElementById('btnMic');
-      btnMic.onclick = async () => {
-        const r = await AstraV2.toggleMicControl();
-        btnMic.classList.toggle('on', r.active);
-        if (r.reason) showAlert(r.reason, 'danger');
-        else showAlert(r.active ? '🎙️ SHOUT TO JUMP ON!' : '🎙️ Mic OFF', 'gold');
-      };
-
-      // Viral Share Buttons
-      async function shareAction(title, text, url) {
-        const res = await AstraV2.copyOrShare(title, text, url);
-        showAlert(res.ok ? '✅ LINK COPIED / SHARED!' : 'Share allow karein', res.ok ? 'gold' : 'danger');
-      }
-      document.getElementById('btnShareGhost').onclick = () => {
-        if (!lastRunResult) return;
-        shareAction('Beat my AstraGuard Ghost!', 'Mere Ghost ko ' + lastRunResult.distance + 'm par harao!', AstraV2.buildGhostShareLink(lastRunResult.heroId, lastRunResult.distance));
-      };
-      document.getElementById('btnShareRelay').onclick = () => {
-        if (!lastRunResult) return;
-        shareAction('AstraGuard Relay Baton!', 'Maine ' + lastRunResult.distance + 'm tak pahuncha diya — aage tum daudo!', AstraV2.buildRelayShareLink(lastRunResult.heroId, lastRunResult.distance, lastRunResult.score, lastRunResult.worldsCleared));
-      };
-      document.getElementById('btnShareTroll').onclick = () => {
-        shareAction('AstraGuard Troll Track!', 'Yeh impossible Troll Gauntlet try karo!', AstraV2.buildTrollShareLink());
-      };
-      document.getElementById('btnShareDaily').onclick = () => {
-        if (!lastRunResult) return;
-        shareAction('AstraGuard v3 Scorecard', AstraV2.buildDailyEmojiScorecard(lastRunResult.heroName, lastRunResult.score, lastRunResult.distance, lastRunResult.worldsCleared, lastRunResult.bossHits), '');
-      };
-
-      // Register Service Worker
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        });
-      }
+      if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); }); }
     })();
   </script>
 </body>
