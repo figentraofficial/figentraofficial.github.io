@@ -9,9 +9,20 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=31" />
 </head>
 <body>
+    <div id="bootErrBanner" style="display:none;position:fixed;top:6px;left:8px;right:8px;z-index:9999;background:#450a0a;color:#fecaca;border:1.5px solid #ef4444;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;word-break:break-word;"></div>
+  <script>
+    (function(){
+      function showE(msg){
+        var el = document.getElementById('bootErrBanner');
+        if(el){ el.style.display='block'; el.textContent='ERR: '+msg; }
+      }
+      window.addEventListener('error', function(e){ showE((e.message||'Error') + (e.filename ? ' @ '+e.filename.split('/').pop()+':'+e.lineno : '')); });
+      window.addEventListener('unhandledrejection', function(e){ showE('Promise: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason))); });
+    })();
+  </script>
   <canvas id="gameCanvas"></canvas>
   <div id="dangerVignette"></div>
   <div id="floatingDamageLayer"></div>
@@ -416,14 +427,14 @@
   <!-- THREE.JS + QR + MODULAR v3 PACKS + ENGINE -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="./data.js"></script>
-  <script src="./packs/heroes-pack.js"></script>
-  <script src="./packs/weapons-pack.js"></script>
-  <script src="./packs/worlds-vehicles-pack.js"></script>
-  <script src="./audio.js"></script>
-  <script src="./world3d.js"></script>
-  <script src="./gameplay.js"></script>
-  <script src="./extras.js"></script>
+  <script src="./data.js?v=31"></script>
+  <script src="./packs/heroes-pack.js?v=31"></script>
+  <script src="./packs/weapons-pack.js?v=31"></script>
+  <script src="./packs/worlds-vehicles-pack.js?v=31"></script>
+  <script src="./audio.js?v=31"></script>
+  <script src="./world3d.js?v=31"></script>
+  <script src="./gameplay.js?v=31"></script>
+  <script src="./extras.js?v=31"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
