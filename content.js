@@ -39,13 +39,13 @@ const FIGENTRA_APPS = [
   {
     id: "astraguard",
     category: "games",
-    name: "AstraGuard",
-    nameHi: "एस्ट्रागार्ड (AstraGuard)",
-    badge: "Arcade Defense",
-    desc: "Fast-paced cosmic defense action game built for instant zero-lag play.",
-    descHi: "तेज़-तर्रार स्पेस डिफेंस एक्शन गेम — बिना डाउनलोड सीधे खेलें।",
+    name: "Varnovya: AstraGuard",
+    nameHi: "वार्नोव्या: एस्ट्रागार्ड",
+    badge: "3D Endless Runner",
+    desc: "105+ Worlds, 76 Free Heroes, Rides, Helicopters, Giant Forms & Unlimited Weapons.",
+    descHi: "105+ वर्ल्ड्स, 76 फ्री हीरोज़, गाड़ियाँ, हेलीकॉप्टर, जाइंट फॉर्म और अनलिमिटेड हथियार।",
     url: "./astraguard/",
-    icon: "./icon-192.png",
+    icon: "./astraguard/icon-192.png",
     accent: "#38bdf8"
   },
   {
@@ -81,7 +81,7 @@ const FIGENTRA_APPS = [
     desc: "Fast offline-ready document and PDF creator tool for students & creators.",
     descHi: "स्टूडेंट्स और क्रिएटर्स के लिए तेज़ और फ्री PDF व डॉक्यूमेंट टूल।",
     url: "./intradoc/",
-    icon: "./icon-192.png",
+    icon: "./intradoc/icon-192.png",
     accent: "#2575fc"
   }
 ];
