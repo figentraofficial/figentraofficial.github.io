@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070b16" />
-  <meta name="description" content="Varnovya: Chakravyuh v3 — Free Offline 3D Tactical Action Battleground. 4 Seasons, 400 Unique Worlds, 300 Free 3D Heroes, 266 Unlimited Weapons, Bows & Colorful Bombs, Flying Vehicles & Giant Morph." />
+  <meta name="description" content="Varnovya: Chakravyuh v4 — 16:9 Offline 3D Open-World Action Battleground. 400 Realistic Worlds, 300 Free 3D Heroes, 266 Unlimited Weapons, Bows & Bombs, 36 Cars/Tanks/Planes & Giant Morph." />
   <title>Varnovya: Chakravyuh 3D</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=31" />
+  <link rel="stylesheet" href="./style.css?v=40" />
 </head>
 <body>
-    <div id="bootErrBanner" style="display:none;position:fixed;top:6px;left:8px;right:8px;z-index:9999;background:#450a0a;color:#fecaca;border:1.5px solid #ef4444;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;word-break:break-word;"></div>
+  <div id="bootErrBanner"></div>
   <script>
     (function(){
       function showE(msg){
@@ -23,11 +23,25 @@
       window.addEventListener('unhandledrejection', function(e){ showE('Promise: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason))); });
     })();
   </script>
+
+  <!-- 16:9 Landscape Rotate Prompt (Shown automatically if phone is held vertically during gameplay) -->
+  <div id="rotatePrompt">
+    <div class="rotate-card">
+      <div class="rotate-ico">📱↻</div>
+      <h2>Rotate Phone to Landscape (16:9)</h2>
+      <p>बेहतर 3D गेमप्ले और पूरे कंट्रोल के लिए फ़ोन को आड़ा (Landscape) घुमाएँ।</p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+        <button id="btnForceLandscape" class="btn btn-primary">🔄 Auto Landscape</button>
+        <button id="btnDismissRotate" class="btn btn-ghost">Continue Anyway</button>
+      </div>
+    </div>
+  </div>
+
   <canvas id="gameCanvas"></canvas>
   <div id="dangerVignette"></div>
   <div id="floatingDamageLayer"></div>
 
-  <!-- ADS Precision Scope Overlay (Guns & Teer-Dhanush Bows) -->
+  <!-- ADS Precision Scope Overlay -->
   <div id="scopeOverlay">
     <div class="scope-ring">
       <div class="scope-cross-h"></div>
@@ -43,7 +57,7 @@
   <div id="arrowLeft" class="danger-arrow">◀</div>
   <div id="arrowRight" class="danger-arrow">▶</div>
 
-  <!-- ==================== HOME / LOBBY SCREEN ==================== -->
+  <!-- ==================== 16:9 LANDSCAPE HOME / LOBBY SCREEN ==================== -->
   <section id="homeScreen" class="screen active">
     <div class="top-bar">
       <div class="brand-chip">
@@ -59,15 +73,16 @@
     </div>
 
     <div class="home-wrap">
-      <!-- Left Hero Card -->
+      <!-- Left Hero & Play Panel -->
       <div class="hero-card">
-        <img class="hero-logo" src="./icon-512.png" alt="Varnovya Chakravyuh Logo" />
-        <h1 class="hero-title" data-i18n="title">VARNOVYA: CHAKRAVYUH</h1>
-        <p class="hero-sub" data-i18n="subtitle">
-          3D Tactical Battleground • 4 Seasons • 400 Unique Worlds • 300 Free 3D Heroes • 266 Unlimited Weapons, Bows &amp; Bombs
-        </p>
+        <div class="hero-head-row">
+          <img class="hero-logo" src="./icon-512.png" alt="Chakravyuh Logo" />
+          <div style="text-align:left;min-width:0;">
+            <h1 class="hero-title" data-i18n="title">VARNOVYA: CHAKRAVYUH</h1>
+            <p class="hero-sub" data-i18n="subtitle">16:9 3D Open-World Action • 400 Worlds • 300 Heroes • 266 Unlimited Weapons</p>
+          </div>
+        </div>
 
-        <!-- Battle Mode Selector -->
         <div class="mode-toggle-row">
           <button id="btnModeWave" class="btn btn-cyan active-mode">⚔ Chakravyuh Wave</button>
           <button id="btnModeBR" class="btn btn-ghost">🔴 Battle Royale Storm</button>
@@ -100,12 +115,12 @@
           <div style="display:flex;gap:5px;">
             <input id="customSongInput" type="file" accept="audio/*" class="hidden" />
             <button id="btnCustomSong" class="btn btn-purple" style="padding:5px 9px;font-size:0.72rem;" data-i18n="pickSong">Add Song</button>
-            <button id="btnRotateHint" class="btn btn-ghost" style="padding:5px 8px;font-size:0.72rem;" data-i18n="rotateBtn">🔄</button>
+            <button id="btnRotateHint" class="btn btn-ghost" style="padding:5px 8px;font-size:0.72rem;" data-i18n="rotateBtn">🔄 16:9</button>
           </div>
         </div>
       </div>
 
-      <!-- Right Season / 75 Heroes / 100 Locations Picker -->
+      <!-- Right Season / 75 Heroes / 100 Worlds Picker -->
       <div class="panel-box">
         <div class="panel-head">
           <h3 data-i18n="selectSeason">1. Choose Season (4 Eras • 400 Worlds)</h3>
@@ -113,9 +128,9 @@
         </div>
         <div id="seasonGrid" class="season-grid"></div>
 
-        <div class="panel-head" style="margin-top:12px;">
+        <div class="panel-head" style="margin-top:10px;">
           <h3 data-i18n="selectHero">2. Choose 3D Hero (75 Free / Season)</h3>
-          <span id="selectedHeroLabel" style="font-size:0.74rem;color:var(--gold-soft);"></span>
+          <span id="selectedHeroLabel" style="font-size:0.72rem;color:var(--gold-soft);"></span>
         </div>
         <div class="filter-bar">
           <input id="heroSearch" class="input-field compact" placeholder="Search 75 heroes (Dino, Robot, Daku, Lion...)" />
@@ -129,24 +144,26 @@
         </div>
         <div id="charStrip" class="char-strip"></div>
 
-        <div class="panel-head" style="margin-top:10px;">
+        <div class="panel-head" style="margin-top:8px;">
           <h3 data-i18n="startWorld">3. Starting Location (100 Unique / Season)</h3>
           <span id="seasonLocBadge" style="font-size:0.72rem;color:var(--emerald);">100 Unique</span>
         </div>
-        <input id="locSearch" class="input-field compact" placeholder="Filter 100 season locations (Railway, Airport, Village, Palace...)" />
+        <input id="locSearch" class="input-field compact" placeholder="Filter 100 locations (Railway, Airport, Village, Palace...)" />
         <select id="locationSelect" class="input-field" style="margin:4px 0 0;"></select>
       </div>
     </div>
   </section>
 
-  <!-- ==================== IN-GAME TACTICAL HUD (CLEAN, ZERO CLUTTER) ==================== -->
+  <!-- ==================== CLEAN 16:9 IN-GAME HUD (85% OPEN SCREEN!) ==================== -->
   <div id="hud">
+    <!-- Top Left: Compact Status + Bars -->
     <div class="hud-top">
       <div class="hud-left">
-        <div class="hud-pill">
+        <div class="hud-pill compact-pill">
           <strong id="hudGate">ZONE #1</strong>
           <span>•</span>
           <span id="hudLocation" style="color:var(--cyan);">Open World</span>
+          <span id="hudFps" style="color:var(--text-muted);font-size:0.65rem;margin-left:4px;">60 FPS</span>
         </div>
         <div class="hud-pill bars-wrap">
           <div class="bar-row"><span class="lbl">HP</span><div class="bar-track"><div id="hpFill" class="bar-fill bar-hp"></div></div></div>
@@ -154,26 +171,27 @@
           <div class="bar-row"><span class="lbl">FRY</span><div class="bar-track"><div id="furyFill" class="bar-fill bar-fury" style="width:0%;"></div></div></div>
           <div class="bar-row"><span class="lbl">GNT</span><div class="bar-track"><div id="giantFill" class="bar-fill bar-giant" style="width:100%;"></div></div></div>
         </div>
-        <div class="hud-pill" style="gap:6px;flex-wrap:wrap;">
+        <div class="hud-pill compact-pill" style="gap:6px;">
           <span id="hudObjective" style="color:var(--gold-soft);font-weight:800;">Villains: 0/8</span>
           <span id="hudCombo" style="color:var(--emerald);font-weight:900;"></span>
           <span id="hudCoverTag" class="cover-badge hidden">🛡 COVER</span>
-          <span id="hudFps" style="color:var(--text-muted);font-size:0.66rem;">60 FPS</span>
         </div>
       </div>
 
+      <!-- Top Right: Clean Minimal Tools + MiniMap -->
       <div class="hud-right">
-        <div class="minimap-box" id="miniMapBtn" title="Tap for Full Tactical Radar">
-          <canvas id="miniMapCanvas" width="160" height="160"></canvas>
-          <span class="minimap-hint">MAP [M]</span>
+        <div class="hud-top-tools">
+          <button id="btnLightToggle" class="hud-ico-btn" title="Day / Sunset / Night">☀️</button>
+          <button id="btnCamToggle" class="hud-ico-btn" title="3D / Top / FPS">🎥</button>
+          <button id="btnTurn180" class="hud-ico-btn" title="180° Quick Turn">↺</button>
+          <button id="btnWeaponQuick" class="hud-ico-btn" title="Quick Swap Gun/Bow/Blade">🔫</button>
+          <button id="btnRec" class="hud-ico-btn" title="Record">⏺</button>
+          <button id="btnPanicCam" class="hud-ico-btn" title="Reaction Cam">📷</button>
+          <button id="btnPause" class="hud-ico-btn" title="Pause">⏸</button>
         </div>
-        <div class="hud-mini-btns">
-          <button id="btnCamToggle" class="btn btn-cyan" title="Switch 3rd-Person / Top-Down / FPS">🎥 3D</button>
-          <button id="btnTurn180" class="btn btn-ghost" title="Instant 180° Look Behind">↺180°</button>
-          <button id="btnQuickSwitch" class="btn btn-primary" title="Switch Hero, 266 Weapons, 36 Vehicles, 400 Worlds, Giant">🎒</button>
-          <button id="btnRec" class="btn btn-ghost">⏺</button>
-          <button id="btnPanicCam" class="btn btn-ghost">📷</button>
-          <button id="btnPause" class="btn btn-ghost">⏸</button>
+        <div class="minimap-box" id="miniMapBtn" title="Tap for Full Tactical Radar">
+          <canvas id="miniMapCanvas" width="150" height="150"></canvas>
+          <span class="minimap-hint">MAP</span>
         </div>
       </div>
     </div>
@@ -184,112 +202,109 @@
       <div class="boss-track"><div id="bossHpFill"></div></div>
     </div>
 
-    <!-- Headshot / Kill-Streak Banner -->
     <div id="streakBanner"></div>
     <div id="crosshair"></div>
     <div id="alertBanner"></div>
-
-    <!-- 3D In-World White Jinn Merc Action Prompt -->
     <button id="btnClaimMerc" class="merc-prompt-btn hidden">✨ 3D WHITE JINN MERC APPEARED — TAP FOR GIFT!</button>
-
-    <!-- Active Loadout Strip (Tap to open Switch Drawer) -->
-    <div id="weaponBanner">🔫 Desert Eagle X • 🔪 Rampuri • 💣 Neon Nova • ∞ FREE</div>
-
     <div id="panicCamBox"><video id="panicCamVideo" autoplay muted playsinline></video></div>
 
-    <!-- ==================== ADAPTIVE 3-PRESET MOBILE CONTROLS ==================== -->
-    <div id="touchControls" class="preset-pro_ff">
-      <div id="joyZone"><div id="joyKnob"></div></div>
+    <!-- ==================== CLEAN TRANSLUCENT 16:9 MOBILE CONTROLS ==================== -->
+    <div id="touchControls" class="preset-classic">
+      <!-- Floating Multi-Touch Left Joystick Zone (Entire bottom-left quadrant!) -->
+      <div id="joyArea">
+        <div id="joyZone"><div id="joyKnob"></div></div>
+      </div>
 
-      <!-- Left Tactical Triggers (Fire-Left for Pro/Claw, Crouch/Cover, Jump/Fly) -->
-      <div class="left-quick-pad">
-        <button id="btnFireLeft" class="act-btn mini shoot-btn left-fire"><span class="ico">🔫</span><span>FIRE</span></button>
-        <button id="btnCrouch" class="act-btn mini"><span class="ico">🧎</span><span>COVER</span></button>
-        <button id="btnJump" class="act-btn mini"><span class="ico">⬆</span><span id="jumpLbl">JUMP</span></button>
-        <button id="btnFlyDown" class="act-btn mini hidden"><span class="ico">⬇</span><span>DOWN</span></button>
+      <!-- Left Clean Action Column: In-Game Smartphone + Optional Left Fire -->
+      <div class="left-action-col">
+        <button id="btnPhone" class="glass-btn phone-btn" title="Open In-Game Smartphone (Vehicles, Planes, Guns, Giant, Heroes, Worlds)">
+          <span class="ico">📱</span><span>PHONE</span>
+        </button>
+        <button id="btnFireLeft" class="glass-btn left-fire"><span class="ico">🔫</span><span>FIRE</span></button>
       </div>
 
       <!-- Right 360° Free-Look Swipe Zone -->
       <div id="lookZone"></div>
 
-      <!-- Right Primary Combat Pad (Clean 3x3 Grid — Zero Overlap) -->
-      <div class="combat-pad">
-        <button id="btnScope" class="act-btn scope-btn"><span class="ico">🎯</span><span>SCOPE</span></button>
-        <button id="btnDash" class="act-btn dash-btn"><span class="ico">💨</span><span>DASH</span></button>
-        <button id="btnGiant" class="act-btn giant-btn"><span class="ico">🦍</span><span id="giantLbl">GIANT</span></button>
+      <!-- Right Clean Translucent Action Cluster (Indian Bikes / BGMI Style — Zero Clutter!) -->
+      <div class="right-action-cluster">
+        <button id="btnScope" class="glass-btn sm"><span class="ico">🎯</span><span>ADS</span></button>
+        <button id="btnCrouch" class="glass-btn sm"><span class="ico">🧎</span><span>COVER</span></button>
+        <button id="btnBomb" class="glass-btn sm"><span class="ico">💣</span><span>BOMB</span></button>
 
-        <button id="btnMelee" class="act-btn melee-btn"><span id="meleeIco" class="ico">🥋</span><span id="meleeLbl">COMBAT</span></button>
-        <button id="btnShoot" class="act-btn shoot-btn big-fire"><span class="ico">🔫</span><span id="fireLbl">FIRE ∞</span></button>
-        <button id="btnBomb" class="act-btn bomb-btn"><span class="ico">💣</span><span>BOMB ∞</span></button>
+        <button id="btnMelee" class="glass-btn sm"><span id="meleeIco" class="ico">✊</span><span>HIT</span></button>
+        <button id="btnJump" class="glass-btn sm"><span class="ico">🏃</span><span id="jumpLbl">JUMP</span></button>
+        <button id="btnFlyDown" class="glass-btn sm hidden"><span class="ico">⬇</span><span>DOWN</span></button>
 
-        <button id="btnRide" class="act-btn ride-btn"><span id="rideIco" class="ico">🚙</span><span id="rideLabel">RIDE</span></button>
-        <button id="btnFullClear" class="act-btn power-btn"><span class="ico">⚡</span><span id="powerLabel">CLEAR</span></button>
-        <button id="btnWeaponCycle" class="act-btn"><span class="ico">🎒</span><span>ARMORY</span></button>
+        <button id="btnShoot" class="glass-btn big-fire"><span id="fireIco" class="ico">🔫</span><span id="fireLbl">FIRE</span></button>
+      </div>
+    </div>
+
+    <!-- ==================== IN-GAME SMARTPHONE UI (SIDE OVERLAY — 1-TAP MULTI-SWITCH!) ==================== -->
+    <div id="phoneDrawer" class="phone-drawer hidden">
+      <div class="phone-frame">
+        <div class="phone-notch">
+          <span>📶 5G • CHAKRA OS</span>
+          <button id="btnClosePhone" class="phone-close">✕</button>
+        </div>
+
+        <!-- Phone Home Screen (App Icons Grid) -->
+        <div id="phoneHome" class="phone-body">
+          <div class="phone-active-bar" id="phoneActiveLoadout">🔫 AK-47 • 🚙 Thar • 💪 Giant</div>
+          <div class="phone-apps-grid">
+            <button class="p-app" data-app="vehicle"><span class="p-ico">🚗</span><span>Cars &amp; Planes (36)</span></button>
+            <button class="p-app" data-app="gun"><span class="p-ico">🔫</span><span>Guns (70)</span></button>
+            <button class="p-app" data-app="astra"><span class="p-ico">🏹</span><span>Bows &amp; Astras (68)</span></button>
+            <button class="p-app" data-app="blade"><span class="p-ico">🔪</span><span>Blades (68)</span></button>
+            <button class="p-app" data-app="bomb"><span class="p-ico">💣</span><span>Color Bombs (60)</span></button>
+            <button class="p-app" data-app="morph"><span class="p-ico">🦍</span><span>Giant Forms (5)</span></button>
+            <button class="p-app" data-app="hero"><span class="p-ico">🦸</span><span>Heroes (75)</span></button>
+            <button class="p-app" data-app="loc"><span class="p-ico">🌍</span><span>Worlds (100)</span></button>
+          </div>
+          <div class="phone-quick-actions">
+            <button id="btnPhoneRide" class="btn btn-cyan" style="flex:1;padding:7px;">🚙 Spawn/Exit Ride</button>
+            <button id="btnPhoneGiant" class="btn btn-primary" style="flex:1;padding:7px;">🦍 Giant Mode</button>
+          </div>
+          <div class="phone-quick-actions" style="margin-top:6px;">
+            <button id="btnPhoneDash" class="btn btn-ghost" style="flex:1;padding:6px;">💨 Hunter Dash</button>
+            <button id="btnPhoneClear" class="btn btn-danger" style="flex:1;padding:6px;">⚡ 1-Tap Clear</button>
+          </div>
+        </div>
+
+        <!-- Phone App List View -->
+        <div id="phoneListView" class="phone-body hidden">
+          <div class="phone-list-head">
+            <button id="btnPhoneBack" class="btn btn-ghost" style="padding:4px 8px;font-size:0.72rem;">◀ Back</button>
+            <strong id="phoneListTitle" style="font-size:0.78rem;color:var(--gold-soft);">Select</strong>
+          </div>
+          <input id="phoneSearch" class="input-field compact" placeholder="Search..." style="margin:6px 0;" />
+          <div id="phoneListGrid" class="phone-list-grid"></div>
+        </div>
       </div>
     </div>
 
     <div class="pc-hint">
-      WASD: Move • Mouse: 360° Aim • L-Click: Fire • R-Click/Q: Scope • F: Combat/Blade • Shift: Hunter Dash • B: Bomb • G: Giant • V: Vehicle • C: Cover • Space: Jump/Fly • E: Full Clear • Tab: Armory • M: Map
+      WASD: Move • Mouse: 360° Aim • L-Click: Fire • R-Click/Q: Scope • F: Punch/Blade • Shift: Dash • B: Bomb • G: Giant • V: Vehicle • P/Tab: Phone • C: Cover • Space: Jump/Fly • M: Map
     </div>
   </div>
 
-  <!-- ==================== IN-GAME QUICK-SWITCH ARMORY & WORLD DRAWER ==================== -->
-  <div id="switchModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:740px;">
-      <div class="panel-head">
-        <h3>🎒 Instant Switch — All Free &amp; Unlimited</h3>
-        <button class="btn btn-danger" onclick="closeAllModals(); window.CHAKRA.Game.resumeFromSwitch();">✕ Resume</button>
-      </div>
-      <div id="switchTabs" class="chip-strip" style="margin-bottom:8px;">
-        <button class="f-chip active" data-st="gun">🔫 Guns (70)</button>
-        <button class="f-chip" data-st="blade">🔪 Blades (68)</button>
-        <button class="f-chip" data-st="astra">🏹 Bows &amp; Astras (68)</button>
-        <button class="f-chip" data-st="bomb">💣 Bombs (60)</button>
-        <button class="f-chip" data-st="vehicle">🚁 Vehicles (36)</button>
-        <button class="f-chip" data-st="morph">🦍 Giant Forms (5)</button>
-        <button class="f-chip" data-st="hero">🦸 Heroes (75)</button>
-        <button class="f-chip" data-st="loc">🌍 Worlds (100)</button>
-      </div>
-      <input id="switchSearch" class="input-field compact" placeholder="Search any gun, bow, bomb, Thar, helicopter, Gorilla, village..." />
-      <div id="switchGrid" class="switch-grid"></div>
-    </div>
-  </div>
-
-  <!-- ==================== CONTROLLER, HUD & GRAPHICS SETTINGS MODAL ==================== -->
+  <!-- ==================== SETTINGS, ACHIEVEMENTS, MERC, MAP, SANCTUARY, VIRAL, END MODALS ==================== -->
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="panel-head">
-        <h3>⚙ Controller Layout, HUD &amp; Graphics</h3>
-        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
-      </div>
-
+      <div class="panel-head"><h3>⚙ Controller Layout, HUD &amp; Graphics</h3><button class="btn btn-ghost" onclick="closeAllModals()">✕</button></div>
       <div class="panel-box" style="margin-bottom:10px;">
         <strong style="color:var(--gold-soft);font-size:0.84rem;">1. Mobile Controller Style (3 Presets)</strong>
         <div id="presetList" class="cards-row" style="margin-top:8px;"></div>
       </div>
-
       <div class="panel-box" style="margin-bottom:10px;">
-        <strong style="color:var(--gold-soft);font-size:0.84rem;">2. Customize HUD Buttons &amp; Audio</strong>
-        <div class="slider-grp">
-          <label>Button Size: <strong id="hudScaleVal">100%</strong></label>
-          <input id="slHudScale" type="range" min="80" max="125" value="100" />
-        </div>
-        <div class="slider-grp">
-          <label>Button Opacity: <strong id="hudOpVal">88%</strong></label>
-          <input id="slHudOpacity" type="range" min="40" max="100" value="88" />
-        </div>
-        <div class="slider-grp">
-          <label>Horror / Suspense Music: <strong id="musicVolVal">72%</strong></label>
-          <input id="slMusicVol" type="range" min="0" max="100" value="72" />
-        </div>
-        <div class="slider-grp">
-          <label>Gun / Blast / Combat SFX: <strong id="sfxVolVal">85%</strong></label>
-          <input id="slSfxVol" type="range" min="0" max="100" value="85" />
-        </div>
+        <strong style="color:var(--gold-soft);font-size:0.84rem;">2. Customize HUD &amp; Audio</strong>
+        <div class="slider-grp"><label>Button Size: <strong id="hudScaleVal">100%</strong></label><input id="slHudScale" type="range" min="80" max="125" value="100" /></div>
+        <div class="slider-grp"><label>Button Opacity: <strong id="hudOpVal">90%</strong></label><input id="slHudOpacity" type="range" min="40" max="100" value="90" /></div>
+        <div class="slider-grp"><label>Suspense / Horror Music: <strong id="musicVolVal">72%</strong></label><input id="slMusicVol" type="range" min="0" max="100" value="72" /></div>
+        <div class="slider-grp"><label>Weapon &amp; Blast SFX: <strong id="sfxVolVal">85%</strong></label><input id="slSfxVol" type="range" min="0" max="100" value="85" /></div>
       </div>
-
       <div class="panel-box">
-        <strong style="color:var(--gold-soft);font-size:0.84rem;">3. Graphics Quality (60 FPS Smoothness)</strong>
+        <strong style="color:var(--gold-soft);font-size:0.84rem;">3. Graphics Quality (50–60 FPS)</strong>
         <div id="gfxRow" style="display:flex;gap:8px;margin-top:8px;">
           <button class="btn btn-ghost" data-gfx="low">Low (Fastest)</button>
           <button class="btn btn-cyan" data-gfx="medium">Medium (Balanced)</button>
@@ -299,18 +314,13 @@
     </div>
   </div>
 
-  <!-- ==================== ACHIEVEMENTS & DAILY MISSIONS MODAL ==================== -->
   <div id="achieveModal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="panel-head">
-        <h3>🏆 Achievements &amp; Merc Rewards</h3>
-        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
-      </div>
+      <div class="panel-head"><h3>🏆 Achievements &amp; Merc Rewards</h3><button class="btn btn-ghost" onclick="closeAllModals()">✕</button></div>
       <div id="achieveList" class="cards-row"></div>
     </div>
   </div>
 
-  <!-- WHITE JINN MERC GIFT MODAL (OPENED ONLY WHEN INTERACTING WITH 3D MERC) -->
   <div id="mercModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="merc-header">
@@ -325,7 +335,6 @@
     </div>
   </div>
 
-  <!-- FULL RADAR MAP OVERLAY -->
   <div id="fullMapOverlay">
     <div class="top-bar" style="margin-bottom:8px;">
       <strong style="color:var(--gold);">360° TACTICAL RADAR (Pinch / Scroll to Zoom)</strong>
@@ -338,37 +347,26 @@
     <canvas id="fullMapCanvas"></canvas>
   </div>
 
-  <!-- SANCTUARY PERMANENT UPGRADES MODAL -->
   <div id="sanctuaryModal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="panel-head">
-        <h3 data-i18n="sanctuaryTitle">⛩ Sanctuary — Hero, Giant &amp; Robot Upgrades</h3>
-        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
-      </div>
-      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">
-        Shards: <strong id="sanctuaryShards" style="color:var(--gold);">0</strong>
-      </p>
+      <div class="panel-head"><h3 data-i18n="sanctuaryTitle">⛩ Sanctuary — Hero, Giant &amp; Robot Upgrades</h3><button class="btn btn-ghost" onclick="closeAllModals()">✕</button></div>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">Shards: <strong id="sanctuaryShards" style="color:var(--gold);">0</strong></p>
       <div id="sanctuaryList" class="cards-row"></div>
     </div>
   </div>
 
-  <!-- PRO SCANNABLE QR & VIRAL LAB MODAL -->
   <div id="viralModal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="panel-head">
-        <h3>🔗 Pro Scannable QR Card &amp; Recorder</h3>
-        <button class="btn btn-ghost" onclick="closeAllModals()">✕</button>
-      </div>
+      <div class="panel-head"><h3>🔗 Pro Scannable QR Card &amp; Recorder</h3><button class="btn btn-ghost" onclick="closeAllModals()">✕</button></div>
       <div class="panel-box" style="margin-bottom:10px;">
         <strong style="color:var(--gold-soft);font-size:0.86rem;">1. Pro Scannable Challenge QR Poster</strong>
-        <p style="font-size:0.74rem;color:var(--text-muted);">अपना नाम लिखो — असली स्कैन होने वाला Pro QR कार्ड बनेगा, जिसे स्कैन करते ही गेम सीधे इसी ज़ोन में खुलेगा:</p>
         <input id="qrSeedInput" class="input-field" placeholder="Enter your name or friend's name..." />
         <div style="display:flex;gap:7px;flex-wrap:wrap;">
           <button id="btnGenQrMaze" class="btn btn-cyan">⚡ Generate Pro QR</button>
           <button id="btnDownloadQr" class="btn btn-purple hidden">⬇ Save QR Card</button>
           <button id="btnShareTrap" class="btn btn-primary">📲 WhatsApp Trap</button>
         </div>
-        <canvas id="qrCanvas" width="320" height="410" style="display:none;max-width:100%;height:auto;margin:12px auto 0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,0.6);"></canvas>
+        <canvas id="qrCanvas" width="320" height="410" style="display:none;max-width:100%;height:auto;margin:12px auto 0;border-radius:14px;"></canvas>
       </div>
       <div class="panel-box">
         <strong style="color:var(--gold-soft);font-size:0.86rem;">2. Video Recorder Aspect Ratio</strong>
@@ -380,18 +378,15 @@
     </div>
   </div>
 
-  <!-- PAUSE / GAME OVER MODAL (INCLUDES POLICY-SAFE OPTIONAL FREE REVIVE HOOK) -->
   <div id="endModal" class="modal-backdrop">
     <div class="modal-box" style="text-align:center;">
       <h2 id="endTitle" style="color:var(--crimson);font-size:1.4rem;">BATTLE ENDED</h2>
       <p id="endReason" style="color:var(--text-muted);font-size:0.84rem;margin-top:4px;"></p>
-
       <div id="dnaCardBox" class="dna-card">
         <div style="font-size:0.7rem;color:var(--cyan);font-weight:800;">WARRIOR DNA CARD</div>
         <h3 id="dnaRank" style="color:var(--gold);margin:4px 0;">Chakravyuh Hunter</h3>
         <div id="dnaStats" style="font-size:0.8rem;color:var(--text-main);line-height:1.5;"></div>
       </div>
-
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
         <button id="btnResume" class="btn btn-cyan hidden">▶ Resume</button>
         <button id="btnFreeRevive" class="btn btn-purple hidden">🎬 Free Revive (Full HP)</button>
@@ -404,12 +399,8 @@
     </div>
   </div>
 
-  <!-- HUB DRAWER -->
   <aside id="ecoDrawer">
-    <div class="panel-head">
-      <h3>🌐 Figentra Apps &amp; Games</h3>
-      <button id="btnEcoClose" class="btn btn-ghost">✕</button>
-    </div>
+    <div class="panel-head"><h3>🌐 Figentra Apps &amp; Games</h3><button id="btnEcoClose" class="btn btn-ghost">✕</button></div>
     <a class="eco-link" href="https://figentraofficial.github.io/" target="_blank" rel="noopener"><strong>Figentra Hub</strong><span>Main Website, Varnovya Comics &amp; All Apps</span></a>
     <a class="eco-link" href="https://figentraofficial.github.io/astraguard/" target="_blank" rel="noopener"><strong>AstraGuard</strong><span>Action &amp; Weapon Defense Game</span></a>
     <a class="eco-link" href="https://figentraofficial.github.io/intradoc/" target="_blank" rel="noopener"><strong>IntraDoc</strong><span>Smart Document, PDF &amp; Calculator Pro</span></a>
@@ -417,24 +408,23 @@
     <a class="eco-link" href="https://figentraofficial.github.io/intragraphic/" target="_blank" rel="noopener"><strong>IntraGraphic</strong><span>Canvas Graphic Design Studio</span></a>
   </aside>
 
-  <!-- LOADING OVERLAY -->
   <div id="loadingOverlay">
     <div class="spinner"></div>
     <strong id="loadingText" style="color:var(--gold-soft);">Entering 3D Chakravyuh...</strong>
-    <span id="loadingSub" style="font-size:0.78rem;color:var(--text-muted);">Building 3D terrain, heroes, vehicles &amp; tactical cover</span>
+    <span id="loadingSub" style="font-size:0.78rem;color:var(--text-muted);">Building multi-color 3D world, roads, vehicles &amp; heroes</span>
   </div>
 
-  <!-- THREE.JS + QR + MODULAR v3 PACKS + ENGINE -->
+  <!-- THREE.JS + QR + v4 PACKS + ENGINE (?v=40 Cache Buster) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="./data.js?v=31"></script>
-  <script src="./packs/heroes-pack.js?v=31"></script>
-  <script src="./packs/weapons-pack.js?v=31"></script>
-  <script src="./packs/worlds-vehicles-pack.js?v=31"></script>
-  <script src="./audio.js?v=31"></script>
-  <script src="./world3d.js?v=31"></script>
-  <script src="./gameplay.js?v=31"></script>
-  <script src="./extras.js?v=31"></script>
+  <script src="./data.js?v=40"></script>
+  <script src="./packs/heroes-pack.js?v=40"></script>
+  <script src="./packs/weapons-pack.js?v=40"></script>
+  <script src="./packs/worlds-vehicles-pack.js?v=40"></script>
+  <script src="./audio.js?v=40"></script>
+  <script src="./world3d.js?v=40"></script>
+  <script src="./gameplay.js?v=40"></script>
+  <script src="./extras.js?v=40"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
