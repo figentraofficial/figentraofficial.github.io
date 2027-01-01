@@ -729,7 +729,46 @@
     function probeVideo(url){return new Promise((resolve,reject)=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='metadata';let done=false;const fin=(d,t)=>{if(done)return;done=true;clearTimeout(tm);v.onloadedmetadata=v.onseeked=v.onerror=null;v.removeAttribute('src');v.load();resolve({duration:isFinite(d)&&d>0?d:5,thumbUrl:t||''});};const tm=setTimeout(()=>fin(v.duration||5,''),3500);v.onloadedmetadata=()=>{const d=isFinite(v.duration)&&v.duration>0?v.duration:5;if(d>180)fin(d,'');else{try{v.currentTime=Math.min(.25,d/4);}catch(_){fin(d,'');}}};v.onseeked=()=>{let th='';try{if(v.videoWidth>0)th=makeThumb(v);}catch(_){}fin(v.duration||5,th);};v.onerror=()=>{if(!done){done=true;clearTimeout(tm);reject(new Error('Unreadable'));}};v.src=url;});}
 
     const createClipObj = (mid,type,name,ss,se)=>({id:uid('C'),mediaId:mid,type,name:name.replace(/\.[^.]+$/,'').slice(0,22),sourceStart:ss,sourceEnd:se,speed:1,speedCurve:null,volume:1,filter:'none',fx:'none',fxIntensity:100,fxSpeed:100,animation:'none',animSpeed:1,transition:'none',transitionDur:.6,adjust:defaultAdjust(),mask:defaultMask(),chroma:defaultChroma(),style:defaultStyle(),crop:defaultCrop(),eraserMaskUrl:null,eraserMaskImg:null,x:50,y:50,zoom:1,rotate:0,flipX:false,flipY:false,keyframes:[],kfEase:'easeInOut'});
-    const createOverlayObj = (mid,type,name,dur)=>({id:uid('O'),mediaId:mid,type,name:name.replace(/\.[^.]+$/,'').slice(0,20),start:state.currentTime,sourceStart:0,sourceEnd:dur,duration:Math.min(dur,10),speed:1,speedCurve:null,volume:.8,filter:'none',fx:'none',fxIntensity:100,fxSpeed:100,animation:'pop_in',animSpeed:1,adjust:defaultAdjust(),mask:defaultMask(),chroma:defaultChroma(),style:defaultStyle(),crop:defaultCrop(),eraserMaskUrl:null,eraserMaskImg:null,x:50,y:50,scale:.48,rotate:0,flipX:false,flipY:false,keyframes:[],kfEase:'easeInOut'});
+    const createOverlayObj = (mid,type,name,dur)=>({id:uid('O'),mediaId:mid,type,name:name.replace(/\.[^.]+$/,'').slice(0,20),start:state.currentTime,sourceStart:0,sourceEnd:dur,duration:Math.min(dur,10),layerRow:0,speed:1,speedCurve:null,volume:.8,filter:'none',fx:'none',fxIntensity:100,fxSpeed:100,animation:'pop_in',animSpeed:1,adjust:defaultAdjust(),mask:defaultMask(),chroma:defaultChroma(),style:defaultStyle(),crop:defaultCrop(),eraserMaskUrl:null,eraserMaskImg:null,x:50,y:50,scale:.48,rotate:0,flipX:false,flipY:false,keyframes:[],kfEase:'easeInOut'});
+
+    const ovOverlaps = (a, b, tol = 0.04) => {
+      const a0 = a.start || 0, a1 = a0 + Math.max(0.1, a.duration || 0.2);
+      const b0 = b.start || 0, b1 = b0 + Math.max(0.1, b.duration || 0.2);
+      return a0 < b1 - tol && b0 < a1 - tol;
+    };
+    function findFreeOvRow(start, dur, excludeId = null, preferRow = null) {
+      const probe = { start: start || 0, duration: Math.max(0.1, dur || 0.2) };
+      const isRowFree = r => !state.overlays.some(o => o.id !== excludeId && (typeof o.layerRow === 'number' ? o.layerRow : 0) === r && ovOverlaps(o, probe));
+      if (typeof preferRow === 'number' && preferRow >= 0 && isRowFree(preferRow)) return preferRow;
+      for (let r = 0; r < 40; r++) { if (isRowFree(r)) return r; }
+      return 0;
+    }
+    function normalizeOverlayRows() {
+      if (!state.overlays.length) return 1;
+      // Assign layerRow to any legacy/unassigned overlays
+      state.overlays.forEach(ov => {
+        if (typeof ov.layerRow !== 'number' || !isFinite(ov.layerRow) || ov.layerRow < 0) {
+          ov.layerRow = findFreeOvRow(ov.start, ov.duration, ov.id);
+        } else {
+          ov.layerRow = Math.floor(ov.layerRow);
+        }
+      });
+      // Resolve any accidental time overlap on the exact same row
+      const placed = [];
+      state.overlays.forEach(ov => {
+        while (placed.some(p => p.layerRow === ov.layerRow && ovOverlaps(p, ov))) {
+          ov.layerRow += 1;
+        }
+        placed.push(ov);
+      });
+      // Compact empty rows (e.g. [0, 2] -> [0, 1]) so there are no blank ghost rows
+      const used = Array.from(new Set(state.overlays.map(o => o.layerRow))).sort((a, b) => a - b);
+      const remap = new Map(used.map((r, i) => [r, i]));
+      state.overlays.forEach(ov => { ov.layerRow = remap.get(ov.layerRow) ?? 0; });
+      // Keep state.overlays sorted by layerRow (Z-order: L1 behind L2 behind L3) then start time
+      state.overlays.sort((a, b) => (a.layerRow - b.layerRow) || ((a.start || 0) - (b.start || 0)));
+      return Math.max(1, used.length);
+    }
 
     async function addMediaFiles(fileList,asOverlay=false){
       for(const file of Array.from(fileList||[])){
@@ -737,9 +776,9 @@
         const cur=getTotalDuration();if(!asOverlay&&cur>=MAX_TIMELINE_SEC){showToast('50-minute timeline limit reached');break;}
         const url=URL.createObjectURL(file),mid=uid('M');
         if(file.type.startsWith('video/')){
-          try{const meta=await probeVideo(url),vEl=document.createElement('video');vEl.muted=true;vEl.playsInline=true;vEl.preload='metadata';vEl.src=url;const dur=Math.min(meta.duration,asOverlay?MAX_TIMELINE_SEC:Math.max(1,MAX_TIMELINE_SEC-cur));mediaPool.set(mid,{id:mid,type:'video',name:file.name,url,blob:file,duration:meta.duration,thumbUrl:meta.thumbUrl,videoEl:vEl});if(asOverlay){const ov=createOverlayObj(mid,'video',file.name,dur);state.overlays.push(ov);selectItem('overlay',ov.id);showToast('Overlay video added');}else{const c=createClipObj(mid,'video',file.name,0,dur);state.clips.push(c);selectItem('clip',c.id);}}catch(_){showToast('Could not read video: '+file.name);}
+          try{const meta=await probeVideo(url),vEl=document.createElement('video');vEl.muted=true;vEl.playsInline=true;vEl.preload='metadata';vEl.src=url;const dur=Math.min(meta.duration,asOverlay?MAX_TIMELINE_SEC:Math.max(1,MAX_TIMELINE_SEC-cur));mediaPool.set(mid,{id:mid,type:'video',name:file.name,url,blob:file,duration:meta.duration,thumbUrl:meta.thumbUrl,videoEl:vEl});if(asOverlay){const ov=createOverlayObj(mid,'video',file.name,dur);ov.layerRow=findFreeOvRow(ov.start,ov.duration,ov.id);state.overlays.push(ov);normalizeOverlayRows();selectItem('overlay',ov.id);showToast('Overlay video added');}else{const c=createClipObj(mid,'video',file.name,0,dur);state.clips.push(c);selectItem('clip',c.id);}}catch(_){showToast('Could not read video: '+file.name);}
         }else if(file.type.startsWith('image/')){
-          try{const imgEl=await loadImg(url);mediaPool.set(mid,{id:mid,type:'image',name:file.name,url,blob:file,duration:5,thumbUrl:makeThumb(imgEl),imgEl});if(asOverlay){const ov=createOverlayObj(mid,'image',file.name,5);state.overlays.push(ov);selectItem('overlay',ov.id);showToast('Overlay image added');}else{const c=createClipObj(mid,'image',file.name,0,4);state.clips.push(c);selectItem('clip',c.id);}}catch(_){showToast('Could not read image');}
+          try{const imgEl=await loadImg(url);mediaPool.set(mid,{id:mid,type:'image',name:file.name,url,blob:file,duration:5,thumbUrl:makeThumb(imgEl),imgEl});if(asOverlay){const ov=createOverlayObj(mid,'image',file.name,5);ov.layerRow=findFreeOvRow(ov.start,ov.duration,ov.id);state.overlays.push(ov);normalizeOverlayRows();selectItem('overlay',ov.id);showToast('Overlay image added');}else{const c=createClipObj(mid,'image',file.name,0,4);state.clips.push(c);selectItem('clip',c.id);}}catch(_){showToast('Could not read image');}
         }
       }
       pushUndo();renderTimeline();syncMonitor(true);
@@ -750,7 +789,7 @@
       if(c2){const lg=g.createLinearGradient(0,0,720,720);lg.addColorStop(0,c1);lg.addColorStop(1,c2);g.fillStyle=lg;}else g.fillStyle=c1;
       g.fillRect(0,0,720,720);const blob=await new Promise(r=>c.toBlob(r,'image/png')),url=URL.createObjectURL(blob),imgEl=await loadImg(url),mid=uid('MC');
       mediaPool.set(mid,{id:mid,type:'image',name:'Color Canvas',url,blob,duration:dur,thumbUrl:makeThumb(imgEl),imgEl});
-      if(asOverlay){const ov=createOverlayObj(mid,'image','Color Layer',dur);state.overlays.push(ov);selectItem('overlay',ov.id);}else{const cl=createClipObj(mid,'image','Color Canvas',0,dur);state.clips.push(cl);selectItem('clip',cl.id);}
+      if(asOverlay){const ov=createOverlayObj(mid,'image','Color Layer',dur);ov.layerRow=findFreeOvRow(ov.start,ov.duration,ov.id);state.overlays.push(ov);normalizeOverlayRows();selectItem('overlay',ov.id);}else{const cl=createClipObj(mid,'image','Color Canvas',0,dur);state.clips.push(cl);selectItem('clip',cl.id);}
       pushUndo();renderTimeline();syncMonitor(true);
     }
 
@@ -1084,7 +1123,7 @@
       if(!state.selected){const hit=getClipSchedule().find(e=>state.currentTime>e.start+.15&&state.currentTime<e.end-.15);if(!hit){showToast('Move playhead inside a clip to Split');return;}state.selected={track:'clip',id:hit.clip.id};}
       const{track,id}=state.selected;
       if(track==='clip'){const e=getClipSchedule().find(x=>x.clip.id===id);if(!e||state.currentTime<=e.start+.15||state.currentTime>=e.end-.15){showToast('Place playhead inside selected clip');return;}const c=e.clip,cut=c.sourceStart+(state.currentTime-e.start)*(c.speed||1),rh=JSON.parse(JSON.stringify({...c,eraserMaskImg:null}));rh.id=uid('C');rh.sourceStart=cut;rh.transition='none';rh.eraserMaskImg=c.eraserMaskImg;c.sourceEnd=cut;state.clips.splice(e.index+1,0,rh);selectItem('clip',rh.id);}
-      else{const arr={overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track],it=arr.find(x=>x.id===id);if(!it||state.currentTime<=it.start+.15||state.currentTime>=it.start+it.duration-.15){showToast('Place playhead inside selected bar');return;}const ld=state.currentTime-it.start,cp=JSON.parse(JSON.stringify({...it,eraserMaskImg:null}));cp.id=uid(track[0].toUpperCase());cp.start=state.currentTime;cp.duration=it.duration-ld;if(it.eraserMaskImg)cp.eraserMaskImg=it.eraserMaskImg;if(track==='audio'||track==='overlay')cp.sourceStart=(it.sourceStart||0)+ld*(it.speed||1);it.duration=ld;arr.push(cp);selectItem(track,cp.id);}
+      else{const arr={overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track],it=arr.find(x=>x.id===id);if(!it||state.currentTime<=it.start+.15||state.currentTime>=it.start+it.duration-.15){showToast('Place playhead inside selected bar');return;}const ld=state.currentTime-it.start,cp=JSON.parse(JSON.stringify({...it,eraserMaskImg:null}));cp.id=uid(track[0].toUpperCase());cp.start=state.currentTime;cp.duration=it.duration-ld;if(it.eraserMaskImg)cp.eraserMaskImg=it.eraserMaskImg;const origDur=it.duration;if(track==='audio'||track==='overlay')cp.sourceStart=(it.sourceStart||0)+ld*(it.speed||1);it.duration=Number(Math.max(0.15,ld).toFixed(2));cp.start=Number((it.start+it.duration).toFixed(2));cp.duration=Number(Math.max(0.15,origDur-it.duration).toFixed(2));if(track==='overlay'){const rw=typeof it.layerRow==='number'?it.layerRow:0;it.layerRow=rw;cp.layerRow=rw;}arr.push(cp);if(track==='overlay')normalizeOverlayRows();selectItem(track,cp.id);}
       pushUndo();showToast('Split complete');
     }
     function deleteSelected(){
@@ -1097,13 +1136,13 @@
       if(!state.clipboard){showToast('Copy a layer first');return;}if(getTotalLayerCount()>=MAX_TOTAL_LAYERS){showToast('Layer limit reached');return;}
       const{track,data}=state.clipboard,cp=JSON.parse(JSON.stringify(data));cp.id=uid(track[0].toUpperCase());
       if(cp.eraserMaskUrl){try{cp.eraserMaskImg=await loadImg(cp.eraserMaskUrl);}catch(_){}}
-      if(track==='clip')state.clips.push(cp);else{cp.start=state.currentTime;({overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track]).push(cp);}
+      if(track==='clip')state.clips.push(cp);else{cp.start=state.currentTime;if(track==='overlay')cp.layerRow=findFreeOvRow(cp.start,cp.duration,cp.id,typeof cp.layerRow==='number'?cp.layerRow:null);({overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track]).push(cp);if(track==='overlay')normalizeOverlayRows();}
       selectItem(track,cp.id);pushUndo();showToast('Pasted at playhead');
     }
     async function duplicateSelected(){
       copySelected();if(!state.clipboard)return;const sel=getSelectedItem(),{track,data}=state.clipboard,cp=JSON.parse(JSON.stringify(data));cp.id=uid(track[0].toUpperCase());
       if(cp.eraserMaskUrl){try{cp.eraserMaskImg=await loadImg(cp.eraserMaskUrl);}catch(_){}}
-      if(track==='clip')state.clips.splice(state.clips.findIndex(x=>x.id===sel.id)+1,0,cp);else{cp.start=(sel.start||0)+(sel.duration||2);({overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track]).push(cp);}
+      if(track==='clip')state.clips.splice(state.clips.findIndex(x=>x.id===sel.id)+1,0,cp);else{cp.start=Number(((sel.start||0)+(sel.duration||2)).toFixed(2));if(track==='overlay')cp.layerRow=findFreeOvRow(cp.start,cp.duration,cp.id,typeof sel.layerRow==='number'?sel.layerRow:0);({overlay:state.overlays,text:state.texts,sticker:state.stickers,audio:state.audios}[track]).push(cp);if(track==='overlay')normalizeOverlayRows();}
       selectItem(track,cp.id);pushUndo();showToast('Duplicated');
     }
     async function freezeFrameSelected(){
@@ -1120,13 +1159,22 @@
       const cp=o=>o?JSON.parse(JSON.stringify(o)):null;
       const freezeDur=3;
       if(isOv){
-        const idx=state.overlays.findIndex(x=>x.id===c.id);
-        const origStart=c.start||0,origEnd=origStart+(c.duration||3),t=state.currentTime;
+        normalizeOverlayRows();
+        const sameRow=typeof c.layerRow==='number'?c.layerRow:0;
+        c.layerRow=sameRow;
+        const origStart=Number((c.start||0).toFixed(2)),origDur=c.duration||3,origEnd=Number((origStart+origDur).toFixed(2)),t=Number(state.currentTime.toFixed(2));
         const inside=(t>origStart+0.15&&t<origEnd-0.15);
-        const frStart=inside?Number(t.toFixed(2)):Number(origEnd.toFixed(2));
+        const leftDur=inside?Number(Math.max(0.2,t-origStart).toFixed(2)):origDur;
+        const frStart=inside?Number((origStart+leftDur).toFixed(2)):origEnd;
+        // Shift any subsequent clips already sitting on the SAME line to the right by freezeDur so nothing overlaps or jumps rows
+        state.overlays.forEach(o=>{
+          if(o.id!==c.id&&o.layerRow===sameRow&&(o.start||0)>=origEnd-0.08){
+            o.start=Number(((o.start||0)+freezeDur).toFixed(2));
+          }
+        });
         const frOv=createOverlayObj(mid,'image',c.name+' (Freeze)',freezeDur);
         Object.assign(frOv,{
-          start:frStart,sourceStart:0,sourceEnd:freezeDur,duration:freezeDur,speed:1,speedCurve:null,volume:0,
+          start:frStart,sourceStart:0,sourceEnd:freezeDur,duration:freezeDur,layerRow:sameRow,speed:1,speedCurve:null,volume:0,
           filter:c.filter||'none',fx:c.fx||'none',fxIntensity:c.fxIntensity??100,fxSpeed:c.fxSpeed??100,
           animation:'none',animSpeed:1,
           adjust:cp(c.adjust)||defaultAdjust(),mask:cp(c.mask)||defaultMask(),chroma:cp(c.chroma)||defaultChroma(),
@@ -1135,21 +1183,23 @@
           x:c.x??50,y:c.y??50,scale:c.scale??0.48,rotate:c.rotate||0,flipX:!!c.flipX,flipY:!!c.flipY,keyframes:[]
         });
         if(inside){
-          const leftDur=Number((t-origStart).toFixed(2));
-          const rightDur=Number((origEnd-t).toFixed(2));
+          const rightDur=Number(Math.max(0.2,origEnd-frStart).toFixed(2));
           const rightPart=JSON.parse(JSON.stringify({...c,eraserMaskImg:null}));
           rightPart.id=uid('O');
+          rightPart.layerRow=sameRow;
           rightPart.start=Number((frStart+freezeDur).toFixed(2));
-          rightPart.duration=Math.max(0.25,rightDur);
+          rightPart.duration=rightDur;
           rightPart.sourceStart=(c.sourceStart||0)+leftDur*(c.speed||1);
           rightPart.eraserMaskImg=c.eraserMaskImg||null;
-          c.duration=Math.max(0.25,leftDur);
-          state.overlays.splice(idx+1,0,frOv,rightPart);
+          c.duration=leftDur;
+          if(c.type==='video')c.sourceEnd=Math.min(c.sourceEnd||m.duration,rightPart.sourceStart);
+          state.overlays.push(frOv,rightPart);
         }else{
-          state.overlays.splice(idx>=0?idx+1:state.overlays.length,0,frOv);
+          state.overlays.push(frOv);
         }
+        normalizeOverlayRows();
         selectItem('overlay',frOv.id);pushUndo();renderTimeline();syncMonitor(true);
-        showToast('3s Overlay Freeze Frame added ❄️');
+        showToast(`3s Freeze added on Layer ${sameRow+1} ❄️`);
         return;
       }
       const sched=getClipSchedule(),entry=sched.find(e=>e.clip.id===c.id),idx=state.clips.findIndex(x=>x.id===c.id);
@@ -2365,12 +2415,43 @@
             const c = state.clips[idx], dur = entry ? entry.dur : Math.max(0.5, c.sourceEnd - c.sourceStart);
             const ov = createOverlayObj(c.mediaId, c.type, c.name, dur);
             Object.assign(ov, { start: entry ? Number(entry.start.toFixed(2)) : state.currentTime, sourceStart: c.sourceStart||0, sourceEnd: c.sourceEnd||dur, duration: Number(dur.toFixed(2)), speed: c.speed||1, speedCurve: c.speedCurve||null, volume: c.volume??0.9, filter: c.filter||'none', fx: c.fx||'none', fxIntensity: c.fxIntensity??100, fxSpeed: c.fxSpeed??100, animation: c.animation||'none', animSpeed: c.animSpeed||1, adjust: cp(c.adjust)||defaultAdjust(), mask: cp(c.mask)||defaultMask(), chroma: cp(c.chroma)||defaultChroma(), style: cp(c.style)||defaultStyle(), crop: cp(c.crop)||defaultCrop(), eraserMaskUrl: c.eraserMaskUrl||null, eraserMaskImg: c.eraserMaskImg||null, x: c.x??50, y: c.y??50, scale: Math.min(1.2, Math.max(0.35, (c.zoom||1)*0.65)), rotate: c.rotate||0, flipX: !!c.flipX, flipY: !!c.flipY, keyframes: cp(c.keyframes)||[] });
-            state.clips.splice(idx, 1); state.overlays.push(ov);
+            ov.layerRow = findFreeOvRow(ov.start, ov.duration, ov.id); state.clips.splice(idx, 1); state.overlays.push(ov); normalizeOverlayRows();
             selectItem('overlay', ov.id); pushUndo(); renderTimeline(); syncMonitor(true); showToast('Switched to Overlay Track ⬆');
           } else showToast('Switch works on Main Clips & Overlays');
         }
 
+        function moveOverlayRowStep(ov, dir) {
+          normalizeOverlayRows();
+          const curR = ov.layerRow || 0;
+          const maxR = state.overlays.reduce((m, x) => Math.max(m, x.layerRow || 0), 0);
+          if (dir > 0) {
+            const tgtR = curR + 1;
+            const hits = state.overlays.filter(x => x.id !== ov.id && x.layerRow === tgtR && ovOverlaps(x, ov));
+            if (hits.length) {
+              const canSwap = hits.every(h => !state.overlays.some(o => o.id !== ov.id && !hits.includes(o) && o.layerRow === curR && ovOverlaps(o, h)));
+              if (canSwap) { hits.forEach(h => { h.layerRow = curR; }); ov.layerRow = tgtR; }
+              else { state.overlays.forEach(x => { if (x.id !== ov.id && x.layerRow >= tgtR) x.layerRow += 1; }); ov.layerRow = tgtR; }
+            } else {
+              ov.layerRow = tgtR <= maxR ? tgtR : maxR + 1;
+            }
+          } else {
+            if (curR > 0) {
+              const tgtR = curR - 1;
+              const hits = state.overlays.filter(x => x.id !== ov.id && x.layerRow === tgtR && ovOverlaps(x, ov));
+              if (hits.length) {
+                const canSwap = hits.every(h => !state.overlays.some(o => o.id !== ov.id && !hits.includes(o) && o.layerRow === curR && ovOverlaps(o, h)));
+                if (canSwap) { hits.forEach(h => { h.layerRow = curR; }); ov.layerRow = tgtR; }
+                else { state.overlays.forEach(x => { if (x.id !== ov.id && x.layerRow >= tgtR) x.layerRow += 1; }); ov.layerRow = tgtR; }
+              } else {
+                ov.layerRow = tgtR;
+              }
+            }
+          }
+          normalizeOverlayRows();
+        }
+
         function openLayersModal() {
+          normalizeOverlayRows();
           const mkRow = (tr, item, idx, badge, col, canSw) => {
             const isSel = state.selected?.track === tr && state.selected?.id === item.id;
             const title = tr === 'text' ? (item.text || 'Text') : (item.name || badge);
@@ -2387,10 +2468,10 @@
           const rows =
             [...state.texts].reverse().map((x, i) => mkRow('text', x, state.texts.length - 1 - i, 'TEXT', '#D97706', false)).join('') +
             [...state.stickers].reverse().map((x, i) => mkRow('sticker', x, state.stickers.length - 1 - i, 'PNG', '#7C3AED', false)).join('') +
-            [...state.overlays].reverse().map((x, i) => mkRow('overlay', x, state.overlays.length - 1 - i, 'OV ' + (state.overlays.length - i), '#0284C7', true)).join('') +
+            [...state.overlays].reverse().map((x, i) => mkRow('overlay', x, state.overlays.length - 1 - i, 'L' + ((x.layerRow || 0) + 1), '#0284C7', true)).join('') +
             state.clips.map((x, i) => mkRow('clip', x, i, 'MAIN ' + (i + 1), '#EF4444', true)).join('');
 
-          openModal(`<div class="drawer-head" style="margin-bottom:8px;"><strong>📚 Layers (PixelLab Style)</strong><button class="icon-btn" id="mClose_ly">✕</button></div><div style="font-size:11px;color:var(--sub);margin-bottom:8px;">Drag <strong>⠿</strong> or tap <strong>▲ / ▼</strong> to stack layers. Tap <strong>⇅</strong> to Switch Main ↔ Overlay.</div><div class="ie-ly-list" id="ieLyList">${rows || '<div style="text-align:center;color:var(--sub);font-size:12px;padding:14px;">No layers yet.</div>'}</div>`);
+          openModal(`<div class="drawer-head" style="margin-bottom:8px;"><strong>📚 Layers (PixelLab Style)</strong><button class="icon-btn" id="mClose_ly">✕</button></div><div style="font-size:11px;color:var(--sub);margin-bottom:8px;">Drag <strong>⠿</strong> or tap <strong>▲ / ▼</strong> to move layer up/down. Tap <strong>⇅</strong> to Switch Main ↔ Overlay.</div><div class="ie-ly-list" id="ieLyList">${rows || '<div style="text-align:center;color:var(--sub);font-size:12px;padding:14px;">No layers yet.</div>'}</div>`);
           const listEl = $('ieLyList'), arrOf = tr => ({ overlay: state.overlays, text: state.texts, sticker: state.stickers, clip: state.clips }[tr]);
           listEl.querySelectorAll('.ie-ly-row').forEach(row => {
             const tr = row.dataset.lt, id = row.dataset.lid, arr = arrOf(tr);
@@ -2399,7 +2480,8 @@
               btn.onclick = e => {
                 e.stopPropagation();
                 const act = btn.dataset.act, idx = arr.findIndex(x => x.id === id); if (idx < 0) return;
-                if (act === 'up' && idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                if (tr === 'overlay' && (act === 'up' || act === 'dn')) { moveOverlayRowStep(arr[idx], act === 'up' ? 1 : -1); }
+                else if (act === 'up' && idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
                 else if (act === 'dn' && idx > 0) [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]];
                 else if (act === 'lk') arr[idx].locked = !arr[idx].locked;
                 else if (act === 'hd') arr[idx].hidden = !arr[idx].hidden;
@@ -2414,8 +2496,14 @@
                 let sy = e.clientY;
                 const onMv = mv => {
                   const dy = mv.clientY - sy; if (Math.abs(dy) < 34) return;
-                  const idx = arr.findIndex(x => x.id === id), tgt = dy < 0 ? idx + 1 : idx - 1;
-                  if (tgt >= 0 && tgt < arr.length) { [arr[idx], arr[tgt]] = [arr[tgt], arr[idx]]; sy = mv.clientY; pushUndo(); renderTimeline(); syncMonitor(false); openLayersModal(); }
+                  const idx = arr.findIndex(x => x.id === id); if (idx < 0) return;
+                  if (tr === 'overlay') {
+                    moveOverlayRowStep(arr[idx], dy < 0 ? 1 : -1);
+                    sy = mv.clientY; pushUndo(); renderTimeline(); syncMonitor(false); openLayersModal();
+                  } else {
+                    const tgt = dy < 0 ? idx + 1 : idx - 1;
+                    if (tgt >= 0 && tgt < arr.length) { [arr[idx], arr[tgt]] = [arr[tgt], arr[idx]]; sy = mv.clientY; pushUndo(); renderTimeline(); syncMonitor(false); openLayersModal(); }
+                  }
                 };
                 const onUp = () => { row.classList.remove('dragging'); grip.removeEventListener('pointermove', onMv); grip.removeEventListener('pointerup', onUp); grip.removeEventListener('pointercancel', onUp); };
                 grip.addEventListener('pointermove', onMv); grip.addEventListener('pointerup', onUp); grip.addEventListener('pointercancel', onUp);
@@ -2662,7 +2750,7 @@
               const onUp = () => {
                 tipEl.style.display = 'none';
                 window.removeEventListener('pointermove', onMv); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
-                if (dragged) { pushUndo(); renderTimeline(); syncMonitor(true); }
+                if (dragged) { if (track === 'overlay') normalizeOverlayRows(); pushUndo(); renderTimeline(); syncMonitor(true); }
                 else if (side === 'right' && track !== 'clip') showInshotDurationPop(h, track, obj);
               };
               window.addEventListener('pointermove', onMv, { passive: false });
@@ -2722,12 +2810,16 @@
           });
 
           const lOv = $('laneOverlay'); lOv.innerHTML = '';
-          const ovH = Math.max(1, state.overlays.length) * 34 + 4;
+          const ovRows = normalizeOverlayRows();
+          const ovH = ovRows * 36 + 6;
           lOv.style.height = ovH + 'px'; if ($('quickOverlayBtn')) $('quickOverlayBtn').style.height = ovH + 'px';
-          state.overlays.forEach((ov, idx) => {
-            const vRow = state.overlays.length - 1 - idx, m = mediaPool.get(ov.mediaId);
-            const b = mkBlk('overlay', ov, pad + ov.start * px, ov.duration * px, `L${idx + 1} ⧉ ${ov.name} (${ov.duration.toFixed(1)}s)`, 'overlay-blk ie-rowblk', ov.duration);
-            b.style.top = (vRow * 34 + 2) + 'px'; if (m?.thumbUrl) b.style.backgroundImage = `url(${m.thumbUrl})`;
+          state.overlays.forEach(ov => {
+            const rIdx = ov.layerRow || 0;
+            const vRow = Math.max(0, ovRows - 1 - rIdx), m = mediaPool.get(ov.mediaId);
+            const b = mkBlk('overlay', ov, pad + ov.start * px, ov.duration * px, `L${rIdx + 1} ⧉ ${ov.name} (${ov.duration.toFixed(1)}s)`, 'overlay-blk ie-rowblk', ov.duration);
+            b.dataset.ovid = ov.id;
+            b.dataset.ovrow = String(rIdx);
+            b.style.top = (vRow * 36 + 3) + 'px'; if (m?.thumbUrl) b.style.backgroundImage = `url(${m.thumbUrl})`;
             attachSmartBlockEvents(b, 'overlay', ov, ov.duration, -1); lOv.appendChild(b);
           });
 
@@ -2845,32 +2937,34 @@
         const clipDurOf = c => typeof getClipDuration === 'function' ? getClipDuration(c) : Math.max(0.3, ((c.sourceEnd || 4) - (c.sourceStart || 0)) / (c.speed || 1));
 
         const _v11RenderTimeline = renderTimeline;
-        let _lastOvCount = state.overlays.length;
+        let _lastOvRows = 1;
         renderTimeline = function() {
           _v11RenderTimeline();
 
           const lOv = $('laneOverlay');
           if (lOv) {
-            const ovCount = Math.max(1, state.overlays.length);
-            const rowH = 36, totalH = ovCount * rowH + 6;
+            const ovRows = normalizeOverlayRows();
+            const rowH = 36, totalH = ovRows * rowH + 6;
             lOv.style.setProperty('height', totalH + 'px', 'important');
             const qOv = $('quickOverlayBtn');
             if (qOv) qOv.style.setProperty('height', totalH + 'px', 'important');
 
             const blocks = Array.from(lOv.querySelectorAll('.tl-block'));
-            blocks.forEach((b, idx) => {
+            blocks.forEach(b => {
               b.classList.remove('ie-rowblk');
               b.classList.add('ie-v12-ov');
-              const vRow = Math.max(0, blocks.length - 1 - idx);
+              const ovObj = state.overlays.find(x => x.id === b.dataset.ovid);
+              const rIdx = ovObj ? (ovObj.layerRow || 0) : Number(b.dataset.ovrow || 0);
+              const vRow = Math.max(0, ovRows - 1 - rIdx);
               b.style.setProperty('top', (vRow * rowH + 3) + 'px', 'important');
               b.style.setProperty('bottom', 'auto', 'important');
               b.style.setProperty('height', '31px', 'important');
             });
 
-            if (state.overlays.length > _lastOvCount && tlScroll) {
+            if (ovRows > _lastOvRows && tlScroll) {
               tlScroll.scrollTop = 0;
             }
-            _lastOvCount = state.overlays.length;
+            _lastOvRows = ovRows;
           }
 
           const fixSmLane = (laneId, btnId, arr) => {
@@ -3383,13 +3477,20 @@
           _v12RenderOvFx(clip, lt, dur, trFlash);
         };
 
-        /* ==================== 3. SILKY-SMOOTH 15+ LAYER OVERLAY HAND-DRAG REORDER ==================== */
+        /* ==================== 3. SILKY-SMOOTH MULTI-TRACK OVERLAY HAND-DRAG (SAME-LINE MERGE + STACKING) ==================== */
         let dropLine = $('ieOvDropLine');
         if (!dropLine && $('laneOverlay')) {
           dropLine = document.createElement('div');
           dropLine.id = 'ieOvDropLine';
           dropLine.className = 'ie-ov-drop';
           $('laneOverlay').appendChild(dropLine);
+        }
+        let rowHighlight = $('ieOvRowHi');
+        if (!rowHighlight && $('laneOverlay')) {
+          rowHighlight = document.createElement('div');
+          rowHighlight.id = 'ieOvRowHi';
+          rowHighlight.style.cssText = 'position:absolute;left:0;right:0;height:32px;background:rgba(56,189,248,0.18);border:1.5px dashed #38BDF8;border-radius:6px;pointer-events:none;z-index:2;display:none;';
+          $('laneOverlay').appendChild(rowHighlight);
         }
 
         let _dragRaf = 0;
@@ -3403,19 +3504,19 @@
           _v12RenderTimeline();
           const lOv = $('laneOverlay');
           if (!lOv) return;
-          if (!lOv.querySelector('#ieOvDropLine')) lOv.appendChild(dropLine);
+          if (dropLine && !lOv.querySelector('#ieOvDropLine')) lOv.appendChild(dropLine);
+          if (rowHighlight && !lOv.querySelector('#ieOvRowHi')) lOv.appendChild(rowHighlight);
 
           const rowH = 36;
-          const totalOv = state.overlays.length;
+          const rowCount = state.overlays.length ? (Math.max(...state.overlays.map(o => o.layerRow || 0)) + 1) : 1;
           const tipEl = $('ieDurTip');
 
-          // Bind smooth GPU-translated vertical + horizontal drag to every overlay block
-          Array.from(lOv.querySelectorAll('.tl-block')).forEach((blk, domIdx) => {
-            const obj = state.overlays[domIdx];
+          // Bind smooth GPU-translated vertical + horizontal drag to every overlay block (matched by stable ID)
+          Array.from(lOv.querySelectorAll('.tl-block')).forEach(blk => {
+            const obj = state.overlays.find(x => x.id === blk.dataset.ovid);
             if (!obj || blk.__ieV13OvDrag) return;
             blk.__ieV13OvDrag = true;
 
-            // Replace click/drag behavior cleanly using capture listener on overlay block
             blk.addEventListener('pointerdown', e => {
               if (e.target.classList.contains('trim-handle')) return;
               if (state.playing) stopPlayback();
@@ -3423,19 +3524,18 @@
 
               const startX = e.clientX, startY = e.clientY;
               const origStart = obj.start || 0;
-              const origIdx = state.overlays.findIndex(x => x.id === obj.id);
-              const origVRow = Math.max(0, totalOv - 1 - origIdx);
+              const origRow = obj.layerRow || 0;
+              const origVRow = Math.max(0, rowCount - 1 - origRow);
               const alreadySel = state.selected?.track === 'overlay' && state.selected?.id === obj.id;
               let dragOn = alreadySel;
               let moved = false;
-              let targetIdx = origIdx;
+              let targetRow = origRow;
               let autoScrollTimer = null;
 
               const beginDrag = () => {
                 dragOn = true;
                 try { blk.setPointerCapture(e.pointerId); } catch (_) {}
                 blk.classList.add('ie-ghost-drag');
-                if (totalOv > 1) showToast('Drag ←/→ time or ↑/↓ to any layer');
               };
 
               let holdTimer = null;
@@ -3444,7 +3544,7 @@
                 holdTimer = setTimeout(() => {
                   holdTimer = null;
                   beginDrag();
-                }, 150);
+                }, 145);
               }
 
               const onMove = mv => {
@@ -3457,33 +3557,45 @@
                 mv.preventDefault();
                 if (Math.abs(dx) > 3 || Math.abs(dy) > 4) moved = true;
 
-                // Horizontal time move
+                // Horizontal time move with magnetic snap to playhead and sibling edges on target row
                 let ns = Math.max(0, Math.min(MAX_TIMELINE_SEC - 0.3, origStart + dx / state.pxPerSec));
                 if (Math.abs(ns - state.currentTime) < 0.12) ns = state.currentTime;
                 obj.start = Number(ns.toFixed(2));
                 const shiftX = (obj.start - origStart) * state.pxPerSec;
 
-                // Vertical layer index calculation across ALL 10-15+ rows
+                // Vertical row calculation: allows dropping into ANY existing row (same line!), or +1 new top row / -1 new bottom row
                 const rowDelta = Math.round(dy / rowH);
-                const targetVRow = Math.max(0, Math.min(totalOv - 1, origVRow + rowDelta));
-                targetIdx = Math.max(0, Math.min(totalOv - 1, totalOv - 1 - targetVRow));
+                targetRow = Math.max(-1, Math.min(rowCount, origRow - rowDelta));
 
                 blk.style.transform = `translate3d(${shiftX}px, ${dy}px, 0)`;
 
-                if (totalOv > 1 && dropLine) {
-                  dropLine.classList.add('show');
-                  dropLine.style.top = (targetVRow * rowH + (dy < 0 ? 1 : rowH - 2)) + 'px';
+                // Show crystal-clear drop guide: highlight whole row when placing on an existing line, or blue line for new row
+                if (targetRow >= 0 && targetRow < rowCount) {
+                  const tVRow = (rowCount - 1) - targetRow;
+                  if (rowHighlight) { rowHighlight.style.display = 'block'; rowHighlight.style.top = (tVRow * rowH + 2) + 'px'; }
+                  if (dropLine) dropLine.classList.remove('show');
+                } else {
+                  if (rowHighlight) rowHighlight.style.display = 'none';
+                  if (dropLine) {
+                    dropLine.classList.add('show');
+                    dropLine.style.top = targetRow >= rowCount ? '1px' : (rowCount * rowH + 2) + 'px';
+                  }
                 }
 
                 if (tipEl) {
                   tipEl.style.display = 'block';
                   tipEl.style.left = mv.clientX + 'px';
                   tipEl.style.top = mv.clientY + 'px';
-                  const lLbl = totalOv > 1 ? `L${targetIdx + 1}${targetIdx === totalOv - 1 ? ' (Top)' : targetIdx === 0 ? ' (Bottom)' : ''} • ` : '';
-                  tipEl.textContent = lLbl + fmtTime(obj.start) + ' → ' + fmtTime(obj.start + obj.duration);
+                  let rLbl = '';
+                  if (targetRow >= rowCount) rLbl = `New L${rowCount + 1} (Top) • `;
+                  else if (targetRow < 0) rLbl = 'New L1 (Bottom) • ';
+                  else {
+                    const hasHit = state.overlays.some(x => x.id !== obj.id && (x.layerRow || 0) === targetRow && ovOverlaps(x, obj));
+                    rLbl = `L${targetRow + 1}${!hasHit && targetRow !== origRow ? ' (Same Line ✓)' : hasHit && targetRow !== origRow ? ' (Swap)' : ''} • `;
+                  }
+                  tipEl.textContent = rLbl + fmtTime(obj.start) + ' → ' + fmtTime(obj.start + obj.duration);
                 }
 
-                // Auto-scroll timeline vertically when dragging near top/bottom edge
                 if (tlScrollEl) {
                   const sr = tlScrollEl.getBoundingClientRect();
                   clearInterval(autoScrollTimer);
@@ -3502,18 +3614,44 @@
                 blk.classList.remove('ie-ghost-drag');
                 blk.style.transform = '';
                 if (dropLine) dropLine.classList.remove('show');
+                if (rowHighlight) rowHighlight.style.display = 'none';
                 if (tipEl) tipEl.style.display = 'none';
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', onUp);
                 window.removeEventListener('pointercancel', onUp);
 
                 if (moved) {
-                  if (targetIdx !== origIdx && origIdx >= 0) {
-                    const [movedItem] = state.overlays.splice(origIdx, 1);
-                    state.overlays.splice(targetIdx, 0, movedItem);
-                    showToast(`Moved to Layer ${targetIdx + 1}${targetIdx === state.overlays.length - 1 ? ' (Top)' : ''}`);
+                  if (targetRow >= rowCount) {
+                    obj.layerRow = rowCount;
+                  } else if (targetRow < 0) {
+                    const hits0 = state.overlays.filter(x => x.id !== obj.id && (x.layerRow || 0) === 0 && ovOverlaps(x, obj));
+                    if (hits0.length) {
+                      state.overlays.forEach(x => { if (x.id !== obj.id) x.layerRow = (x.layerRow || 0) + 1; });
+                    }
+                    obj.layerRow = 0;
+                  } else {
+                    const hits = state.overlays.filter(x => x.id !== obj.id && (x.layerRow || 0) === targetRow && ovOverlaps(x, obj));
+                    if (hits.length === 0) {
+                      // Zero overlap -> cleanly merge into that exact horizontal line!
+                      obj.layerRow = targetRow;
+                    } else if (targetRow === origRow) {
+                      // Dragged horizontally into another clip on same line -> move to nearest free row if overlapping
+                      obj.layerRow = findFreeOvRow(obj.start, obj.duration, obj.id);
+                    } else {
+                      // Vertical drag onto an overlapping clip -> swap rows if clean, else insert row
+                      const canSwap = hits.every(h => !state.overlays.some(o => o.id !== obj.id && !hits.includes(o) && (o.layerRow || 0) === origRow && ovOverlaps(o, h)));
+                      if (canSwap) {
+                        hits.forEach(h => { h.layerRow = origRow; });
+                        obj.layerRow = targetRow;
+                      } else {
+                        state.overlays.forEach(x => { if (x.id !== obj.id && (x.layerRow || 0) >= targetRow) x.layerRow = (x.layerRow || 0) + 1; });
+                        obj.layerRow = targetRow;
+                      }
+                    }
                   }
+                  normalizeOverlayRows();
                   state.selected = { track: 'overlay', id: obj.id };
+                  if ((obj.layerRow || 0) !== origRow) showToast(`Layer ${(obj.layerRow || 0) + 1}`);
                   pushUndo();
                   renderTimeline();
                   renderToolbar();
