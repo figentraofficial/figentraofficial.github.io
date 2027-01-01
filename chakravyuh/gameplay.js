@@ -599,18 +599,26 @@ window.CHAKRA = window.CHAKRA || {};
     },
 
     async startNewRun(opts = {}) {
-      const hero = C.CHARACTERS[this.selectedHeroId] || C.CHARACTERS.acp;
-      const upg = C.Storage.data.upgrades;
-      const d = C.Storage.data;
-      const sLocs = C.getLocationsForSeason(this.selectedSeasonId);
+      try {
+      const hero = (C.CHARACTERS && (C.CHARACTERS[this.selectedHeroId] || C.CHARACTERS.acp)) || { id: 'acp', name: 'Hero', hpMod: 1, dmgMod: 1, speedMod: 1, powerLabel: 'POWER' };
+      const upg = (C.Storage && C.Storage.data && C.Storage.data.upgrades) || {};
+      const d = (C.Storage && C.Storage.data) || {};
+      const sLocs = typeof C.getLocationsForSeason === 'function' ? C.getLocationsForSeason(this.selectedSeasonId) : (C.LOCATIONS || []);
       const startIdx = Math.max(0, sLocs.findIndex((l) => l.id === this.selectedLocId));
 
-      const gun = C.GUNS.find((x) => x.id === d.lastGun) || C.GUNS[0];
-      const blade = C.BLADES.find((x) => x.id === d.lastBlade) || C.BLADES[0];
-      const astra = C.ASTRAS.find((x) => x.id === d.lastAstra) || C.ASTRAS[0];
-      const bomb = C.BOMBS.find((x) => x.id === d.lastBomb) || C.BOMBS[0];
-      const vehicle = C.VEHICLES.find((x) => x.id === d.lastVehicle) || C.VEHICLES[10]; // Thar default
-      const morph = C.GIANT_MORPHS.find((x) => x.id === d.lastMorph) || C.GIANT_MORPHS[0];
+      const guns = (C.GUNS && C.GUNS.length) ? C.GUNS : [{ id: 'gun_01', category: 'gun', icon: '🔫', name: 'Tactical Rifle', damage: 30, cooldown: 0.16, range: 55, pellets: 1, spread: 0.02, scopeZoom: 2.5, projSpeed: 55, color: 0x38e8ff, sfx: 'rifle' }];
+      const blades = (C.BLADES && C.BLADES.length) ? C.BLADES : (C.WEAPONS || [{ id: 'blade_01', category: 'blade', icon: '🔪', name: 'Combat Blade', damage: 45, range: 5, cooldown: 0.25, knockback: 3, color: 0xff9b3d }]);
+      const astras = (C.ASTRAS && C.ASTRAS.length) ? C.ASTRAS : [{ id: 'astra_01', category: 'astra', isBow: true, ranged: true, icon: '🏹', name: 'Agni Bow', damage: 60, cooldown: 0.34, range: 80, scopeZoom: 3.2, projSpeed: 64, color: 0xf5c451, sfx: 'bow' }];
+      const bombs = (C.BOMBS && C.BOMBS.length) ? C.BOMBS : [{ id: 'bomb_01', category: 'bomb', icon: '💣', name: 'Nova Bomb', effect: 'rainbow_nova', damage: 120, radius: 9, miniKills: 3, cooldown: 0.95, color: 0xff2be6, color2: 0x38e8ff }];
+      const vehs = (C.VEHICLES && C.VEHICLES.length) ? C.VEHICLES : [{ id: 'car_thar', cat: 'car', icon: '🚙', name: 'Thar 4x4', speedMult: 1.85, armor: 110, cannonDmg: 0, flying: false, canCover: true, color: 0x111827, accent: 0xef4444 }];
+      const morphs = (C.GIANT_MORPHS && C.GIANT_MORPHS.length) ? C.GIANT_MORPHS : [{ id: 'giant_hulk', icon: '💪', name: 'Maha-Titan Giant', scale: 2.6, speedMult: 1.25, dmgMult: 2.8, smashRadius: 11, flying: false, duration: 16, colors: { main: 0x16a34a, accent: 0x4ade80, eye: 0xfef08a }, form: 'hulk' }];
+
+      const gun = guns.find((x) => x.id === d.lastGun) || guns[0];
+      const blade = blades.find((x) => x.id === d.lastBlade) || blades[0];
+      const astra = astras.find((x) => x.id === d.lastAstra) || astras[0];
+      const bomb = bombs.find((x) => x.id === d.lastBomb) || bombs[0];
+      const vehicle = vehs.find((x) => x.id === d.lastVehicle) || vehs[10] || vehs[0];
+      const morph = morphs.find((x) => x.id === d.lastMorph) || morphs[0];
 
       const maxHp = Math.round((130 + (upg.armor || 0) * 30) * (hero.hpMod || 1));
 
@@ -664,6 +672,13 @@ window.CHAKRA = window.CHAKRA || {};
       $('homeScreen').classList.remove('active');
       closeAllModals();
       await this.loadZone(1);
+      } catch (err) {
+        if ($('loadingOverlay')) $('loadingOverlay').classList.remove('active');
+        if ($('homeScreen')) $('homeScreen').classList.add('active');
+        const eb = $('bootErrBanner');
+        if (eb) { eb.style.display = 'block'; eb.textContent = 'Start Error: ' + (err && err.message ? err.message : String(err)); }
+        this.showAlert('Start Error: ' + (err && err.message ? err.message : String(err)));
+      }
     },
 
     async loadZone(zoneNum, forcedLocId) {
@@ -723,7 +738,7 @@ window.CHAKRA = window.CHAKRA || {};
       const w = this.getActiveWeaponObj();
       const canScope = on && (w.category === 'gun' || w.ranged);
       const zoom = canScope ? (w.scopeZoom || 2.5) : 1.0;
-      C.World3D.setScope(canScope, zoom);
+      if (typeof C.World3D.setScope === "function") C.World3D.setScope(canScope, zoom);
       $('scopeOverlay').classList.toggle('active', canScope);
       $('btnScope').classList.toggle('active-state', canScope);
       if (canScope) $('scopeZoomTag').textContent = `${zoom.toFixed(1)}x ${w.isBow ? 'BOW ADS' : 'SCOPE'}`;
