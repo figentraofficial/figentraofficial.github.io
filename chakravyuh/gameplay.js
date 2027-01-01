@@ -3,6 +3,17 @@ window.CHAKRA = window.CHAKRA || {};
 (function (C) {
   'use strict';
 
+  const _dummy = {
+    style: {},
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    className: '',
+    classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
+    addEventListener(){},
+    click(){},
+    getBoundingClientRect(){ return { left: 0, top: 0, width: 114, height: 114 }; }
+  };
   const $ = (id) => document.getElementById(id);
 
   window.closeAllModals = function () {
@@ -48,22 +59,23 @@ window.CHAKRA = window.CHAKRA || {};
     mapZoom: 1.15, mapPanX: 0, mapPanY: 0, mapPinchDist: 0, mapDrag: null,
 
     init() {
-      C.Audio.init();
-      C.World3D.init($('gameCanvas'));
-      this.applySavedHudSettings();
-      this.bindLobbyEvents();
-      this.bindControlEvents();
-      this.bindPhoneEvents();
-      this.bindFullMapEvents();
-      this.renderLobby();
-      this.applyLanguage();
-      this.updateLobbyStats();
-      this.checkOrientationPrompt();
+      const runSafe = (fn) => { try { fn(); } catch (e) { console.error(e); } };
+      runSafe(() => C.Audio.init());
+      runSafe(() => C.World3D.init($('gameCanvas')));
+      runSafe(() => this.applySavedHudSettings());
+      runSafe(() => this.bindLobbyEvents());
+      runSafe(() => this.bindControlEvents());
+      runSafe(() => this.bindPhoneEvents());
+      runSafe(() => this.bindFullMapEvents());
+      runSafe(() => this.renderLobby());
+      runSafe(() => this.applyLanguage());
+      runSafe(() => this.updateLobbyStats());
+      runSafe(() => this.checkOrientationPrompt());
 
       window.addEventListener('resize', () => this.checkOrientationPrompt());
       window.addEventListener('orientationchange', () => setTimeout(() => this.checkOrientationPrompt(), 180));
 
-      if (C.Extras && typeof C.Extras.init === 'function') C.Extras.init();
+      runSafe(() => { if (C.Extras && typeof C.Extras.init === 'function') C.Extras.init(); });
       requestAnimationFrame((t) => this.loop(t));
     },
 
@@ -280,6 +292,7 @@ window.CHAKRA = window.CHAKRA || {};
     },
 
     bindPhoneEvents() {
+      const $ = (id) => document.getElementById(id) || _dummy;
       $('btnPhone').addEventListener('pointerdown', (e) => { e.preventDefault(); this.togglePhone(); });
       $('btnClosePhone').onclick = () => this.togglePhone(false);
       $('btnPhoneBack').onclick = () => { $('phoneListView').classList.add('hidden'); $('phoneHome').classList.remove('hidden'); };
@@ -337,6 +350,7 @@ window.CHAKRA = window.CHAKRA || {};
 
     /* ==================== LOBBY & HUD EVENTS ==================== */
     bindLobbyEvents() {
+      const $ = (id) => document.getElementById(id) || _dummy;
       $('btnLang').onclick = () => { C.Audio.uiClick(); C.Storage.data.lang = C.Storage.data.lang === 'en' ? 'hi' : 'en'; C.Storage.save(); this.applyLanguage(); };
       $('btnSoundToggle').onclick = () => { C.Audio.setEnabled(!C.Audio.enabled); $('btnSoundToggle').textContent = C.Audio.enabled ? '🔊 Audio: ON' : '🔇 Audio: OFF'; };
       $('btnSettingsLobby').onclick = () => { C.Audio.uiClick(); this.openSettingsModal(); };
@@ -371,8 +385,8 @@ window.CHAKRA = window.CHAKRA || {};
       $('btnSanctuary').onclick = () => { C.Audio.uiClick(); this.renderSanctuary(); $('sanctuaryModal').classList.add('active'); };
       $('btnViralLab').onclick = () => { C.Audio.uiClick(); $('viralModal').classList.add('active'); };
 
-      $('btnPlayEndless').onclick = () => { C.Audio.uiClick(); this.requestLandscape(); this.startNewRun({ seed: 'CHAKRA-' + Date.now(), mode: this.battleMode }); };
-      $('btnDaily').onclick = () => { C.Audio.uiClick(); this.requestLandscape(); this.startNewRun({ seed: C.getDailySeed(), mode: 'daily' }); };
+      $('btnPlayEndless').onclick = () => { try { C.Audio.uiClick(); } catch(e){} this.startNewRun({ seed: 'CHAKRA-' + Date.now(), mode: this.battleMode }); };
+      $('btnDaily').onclick = () => { try { C.Audio.uiClick(); } catch(e){} this.startNewRun({ seed: C.getDailySeed(), mode: 'daily' }); };
 
       window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.deferredInstallPrompt = e; $('btnInstall').classList.remove('hidden'); });
       $('btnInstall').onclick = async () => { if (!this.deferredInstallPrompt) return; this.deferredInstallPrompt.prompt(); await this.deferredInstallPrompt.userChoice; this.deferredInstallPrompt = null; $('btnInstall').classList.add('hidden'); };
@@ -418,6 +432,7 @@ window.CHAKRA = window.CHAKRA || {};
 
     /* ==================== FLOATING MULTI-TOUCH JOYSTICK & SMOOTH CONTROLS ==================== */
     bindControlEvents() {
+      const $ = (id) => document.getElementById(id) || _dummy;
       window.addEventListener('keydown', (e) => {
         const k = e.code; this.input.keys[k] = true;
         if (!this.running) return;
@@ -1287,6 +1302,7 @@ window.CHAKRA = window.CHAKRA || {};
     },
     drawFullMap() { const c = $('fullMapCanvas'); if (c) this.drawRadarOnCanvas(c.getContext('2d'), c.width, c.height, this.mapZoom, this.mapPanX, this.mapPanY); },
     bindFullMapEvents() {
+      const $ = (id) => document.getElementById(id) || _dummy;
       $('miniMapBtn').onclick = () => this.toggleFullMap(); $('btnMapClose').onclick = () => this.toggleFullMap();
       $('btnMapZoomIn').onclick = () => { this.mapZoom = Math.min(3.5, this.mapZoom + 0.35); this.drawFullMap(); };
       $('btnMapZoomOut').onclick = () => { this.mapZoom = Math.max(0.7, this.mapZoom - 0.35); this.drawFullMap(); };
@@ -1294,5 +1310,9 @@ window.CHAKRA = window.CHAKRA || {};
   };
 
   C.Game = Game;
-  window.addEventListener('DOMContentLoaded', () => Game.init());
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => Game.init());
+  } else {
+    Game.init();
+  }
 })(window.CHAKRA);
