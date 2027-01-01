@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intraedit-cache-v20';
+const CACHE_NAME = 'intraedit-cache-v21';
 const CORE_FILES = [
   './',
   './index.html',
