@@ -1,8 +1,8 @@
 /* ==========================================================================
-   VARNOVYA: ASTRAGUARD v3 — SERVICE WORKER (CACHE v3.0.0)
+   VARNOVYA: ASTRAGUARD v4 — SERVICE WORKER (CACHE v4.0.0)
    ========================================================================== */
 
-const CACHE_NAME = 'astraguard-v3.0.0';
+const CACHE_NAME = 'astraguard-v4.0.0';
 const ASSETS = [
   './',
   './index.html',
