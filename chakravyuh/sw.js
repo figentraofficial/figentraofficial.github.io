@@ -1,4 +1,4 @@
-const CACHE_NAME = 'varnovya-chakravyuh-v2';
+const CACHE_NAME = 'varnovya-chakravyuh-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const CORE_ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './data.js',
+  './packs/heroes-pack.js',
+  './packs/weapons-pack.js',
+  './packs/worlds-vehicles-pack.js',
   './audio.js',
   './world3d.js',
   './gameplay.js',
@@ -17,7 +20,9 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(CORE_ASSETS.map((url) => cache.add(url)))
+      Promise.allSettled(
+        CORE_ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+      )
     )
   );
 });
@@ -35,7 +40,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
 
   if (url.pathname.includes('/chars/') || url.pathname.endsWith('.png') || url.hostname.includes('jsdelivr')) {
@@ -55,7 +59,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(req)
+    fetch(new Request(req.url, { cache: 'no-cache' }))
       .then((res) => {
         if (res && res.status === 200 && url.origin === self.location.origin) {
           const copy = res.clone();
