@@ -1,4 +1,4 @@
-const CACHE_NAME = 'varnovya-chakravyuh-v3';
+const CACHE_NAME = 'varnovya-chakravyuh-v31';
 const CORE_ASSETS = [
   './',
   './index.html',
